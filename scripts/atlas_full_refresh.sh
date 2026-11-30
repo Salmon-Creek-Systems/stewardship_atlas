@@ -142,7 +142,7 @@ print(f\"   finished at {r.get('finished_at')}: {str(r.get('result'))[:200]}\")
 
 if [ -n "$CDN_URL" ] && [ -n "$CLOUD_OUTLETS" ]; then
   step "checking the published copy"
-  # One implementation of this check, shared with staging_rehearsal.sh. It
+  # One implementation of this check, shared with cutover_atlases.sh. It
   # verifies the outlets serve, no role variant is public, every layer URL the
   # published webmap actually emits resolves, and no protected layer is
   # readable.

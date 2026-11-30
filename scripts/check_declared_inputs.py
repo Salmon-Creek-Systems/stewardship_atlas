@@ -16,8 +16,8 @@ fails only in the declared workspace — means the declaration misses an input.
 That catches reads by any library, GDAL and QGIS included, which an audit hook
 cannot see; the hook is kept only to *name* missing files Python itself opened.
 
-Run on the box against the staging substrate (same env as
-staging_rehearsal.sh). Exit status 1 if any asset differs.
+Run on the box against the staging substrate (the env in
+/etc/atlas-worker-staging.env). Exit status 1 if any asset differs.
 """
 import argparse
 import hashlib

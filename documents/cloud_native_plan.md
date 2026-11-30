@@ -207,7 +207,7 @@ Reading S3 directly is still worth doing eventually, but as an *optimization* a 
 
 #### Rehearsal
 
-`scripts/staging_rehearsal.sh <atlas>` runs the whole cutover path against the staging substrate: seed → config rebuild → materialize → publish → verify through CloudFront. Since Phase 3 it reads the box read-only and mutates nothing there. `scripts/session_race.py` covers the parts a unit test structurally cannot — genuine lease contention across threads, heartbeat renewal past TTL, wipe and recovery, a full publish against the real object store.
+`scripts/cutover_atlases.sh --env staging --seed <atlas>` runs the whole cutover path against the staging substrate: seed and config push on the box, then webmap, console and publish as jobs, then verify through CloudFront. It replaced `staging_rehearsal.sh` (2026-11-30), which published in-process and predated jobs. It reads the box read-only. `scripts/session_race.py` covers the parts a unit test structurally cannot — genuine lease contention across threads, heartbeat renewal past TTL, wipe and recovery, a full publish against the real object store.
 
 Green on `kennedy`, `scvfd`, `westport`, `fhe` (2026-09-15).
 
@@ -371,7 +371,7 @@ Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --re
   - **Done 2026-11-30:** `SiteCertificate` is ISSUED (`…/0c296803-1bbc-43ed-bc94-7a34982403c3`) and its ARN is in `cdk.json`. The new domain and aliases take effect at C3.
   - **Effect at C3:** the Cognito callback host and `ATLAS_PUBLIC_BASE_URL` follow the domain. `next.fireatlas.org` is dropped (Scot, 2026-11-30); the wildcard would read it as an atlas host anyway.
   - **After cutover:** remove `legacy_atlas_domain` and deploy `AtlasCert-prod` to delete the old certificate.
-- **P2. Re-rehearse all 13 atlases on staging.** For each: seed, `atlas_config.py push --rebuild`, webmap then console on Lambda (`submit_job.py`), publish, then `verify_published.py`. Time the seed for each atlas, because the total sets the freeze window.
+- **P2. Re-rehearse all 13 atlases on staging:** `scripts/cutover_atlases.sh --env staging --seed --all`, from the laptop, with `/root/swales_phase3` pulled to the same HEAD. For each atlas it seeds and pushes the config on the box (ssh), runs webmap, console and publish as jobs, verifies, and prints the time of each step. The seed times set the freeze window. Only kennedy, scvfd, westport and fhe had been through the cloud path before.
 - **P3. Lower DNS TTLs** in Route 53 (personal account) to 60 s, at least one old TTL before C7. Write down the current records (apex, wildcard and per-atlas) as the rollback set.
 - **P4. Google OAuth client:** add the new prod pool's `https://scs-atlas-auth-prod.auth.us-east-1.amazoncognito.com/oauth2/idpresponse` redirect URI (Scot, in Google Cloud console).
 - **P5. Prod `cdk diff` from the branch, read together.** Expect IAM, the Cognito pool replacement, the jobs queue and Lambda, the logs bucket, the aliases and the viewer function. This is the approval for the deploy that the merge triggers.
@@ -398,7 +398,7 @@ Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --re
 - **C4. Prod Cognito users.** Create `scvfd`, `admin` and `internal` with Scot's passwords set as permanent. Put Scot's Google user in `scs-admin` after his first sign-in, which works only after C7 (callback host).
 - **C5. Box worker on prod.** Pull `main` in `/root/swales_dev/app`, `systemctl enable --now atlas-worker`, and install the prod usage cron. Leave the staging worker running (staging stays useful).
   - **Rollback:** `systemctl disable --now atlas-worker`.
-- **C6. Build and publish all 13 atlases on prod** (`submit_job.py --env prod`). For each:
+- **C6. Build and publish all 13 atlases on prod:** `scripts/cutover_atlases.sh --env prod --all --cdn https://d56teiv9puo3h.cloudfront.net` (no `--seed`: C2 seeded). For each:
   1. `atlas_config.py push <atlas> configuration/<atlas>.geojson --rebuild`. It must come after C2, since the seed would copy back the box's stale `staging/atlas.geojson`.
   2. Materialize webmap, then console.
   3. Publish.
