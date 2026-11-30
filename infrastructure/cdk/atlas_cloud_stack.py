@@ -505,7 +505,9 @@ class AtlasCloudStack(Stack):
                 ),
             ],
             default_root_object="index.html",
-            domain_names=[domain_name] if certificate else None,
+            # The wildcard serves the old {atlas}.fireatlas.org hosts, which
+            # the viewer function redirects to fireatlas.org/{atlas}/.
+            domain_names=[domain_name, f"*.{domain_name}"] if certificate else None,
             certificate=certificate,
             price_class=cloudfront.PriceClass.PRICE_CLASS_100,
         )

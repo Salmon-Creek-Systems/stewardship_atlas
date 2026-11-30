@@ -115,7 +115,10 @@ cdk deploy AtlasCert-prod --profile atlas    # blocks on validation
 
 Copy the CNAME name/value from the ACM console (us-east-1) into the
 `fireatlas.org` zone in the personal account. When the deploy finishes, put the
-`CertificateArn` output into `cdk.json` as `certificate_arn`. Without it the
+`SiteCertificateArn` output into `cdk.json` as `certificate_arn`.
+`SiteCertificate` covers `atlas_domain` and `*.atlas_domain` (the old
+`{atlas}.fireatlas.org` hosts). `CertificateArn` is the pre-cutover
+`next.fireatlas.org` certificate, kept only while `legacy_atlas_domain` is set. Without it the
 distribution comes up on its `*.cloudfront.net` name, which is fine for
 validation work.
 

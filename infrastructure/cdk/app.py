@@ -79,6 +79,9 @@ ATLASES = list(ACTIVE_ATLASES)
 
 env_name = app.node.try_get_context("env_name") or "prod"
 domain_name = app.node.try_get_context("atlas_domain")
+# The pre-cutover next.fireatlas.org certificate, kept until cutover is done
+# (see atlas_cert_stack.py).
+legacy_domain_name = app.node.try_get_context("legacy_atlas_domain")
 certificate_arn = app.node.try_get_context("certificate_arn")
 google_client_id = app.node.try_get_context("google_client_id")
 google_secret_name = app.node.try_get_context("google_secret_name")
@@ -94,6 +97,7 @@ callback_host_override = app.node.try_get_context("callback_host")
 AtlasCertStack(
     app, f"AtlasCert-{env_name}",
     domain_name=domain_name,
+    legacy_domain_name=legacy_domain_name,
     env=CLOUD_ENV,
 )
 

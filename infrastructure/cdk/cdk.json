@@ -3,8 +3,9 @@
   "context": {
     "@aws-cdk/aws-s3:keepNotificationInImportedBucket": false,
     "env_name": "prod",
-    "atlas_domain": "next.fireatlas.org",
-    "certificate_arn": "arn:aws:acm:us-east-1:438886543302:certificate/436aba4d-1967-41f9-8aeb-6ab078306c74",
+    "atlas_domain": "fireatlas.org",
+    "legacy_atlas_domain": "next.fireatlas.org",
+    "certificate_arn": "arn:aws:acm:us-east-1:438886543302:certificate/0c296803-1bbc-43ed-bc94-7a34982403c3",
     "google_client_id": "732932899752-l3lbo62rjt8hc61umod2pja0nigt5esc.apps.googleusercontent.com",
     "google_secret_name": "atlas/google-oauth-client-secret"
   }

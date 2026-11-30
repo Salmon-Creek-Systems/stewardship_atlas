@@ -335,15 +335,95 @@ Each atlas's source `{atlas}.geojson` lives at `staging/atlas.geojson`, seeded f
   - **At cutover:** in `infrastructure/cdk/app.py`, set `webapp_url` to the prod distribution's `/api` and `image_by_reference=True`.
 - **DNS last.** Then the box's security group closes to the public.
 
-#### Cutover sequence (outline)
+#### Cutover runbook (draft 2026-11-30, for Scot's review)
 
-1. Re-rehearse every active atlas on the staging substrate, Lambda path included.
-2. Freeze edits; final seed of every active atlas (`config_checks.ACTIVE_ATLASES`; abandoned ones are not seeded — the EBS snapshot keeps them). The seed builds each staging catalog. **Then** push each repo config: `atlas_config.py push <atlas> configuration/<atlas>.geojson` — after the seed, which would otherwise copy the box's stale `staging/atlas.geojson` back (the stale copies were moved to `/root/stale_atlas_geojson_20261117/` on 2026-11-17).
-3. Publish each atlas; publish site assets.
-4. Deploy the API image and worker; flip DNS; verify every atlas through `verify_published.py`.
-   - **Check an OSM inlet runs on prod** (`osm_poi`, e.g. a create's `public_landmarks`). Overpass started refusing generic User-Agents in 2026-11, so every OSM inlet on the box fails until this branch merges (fixed here; Scot chose to wait for cutover, 2026-11-28).
-   - **The prod worker needs `HOME`.** The service template sets it now; check that the installed copy does too, or DuckDB inlets fail.
-5. Close the box to the public.
+**Prod on 2026-11-30, by design untouched since the branch began.**
+- **Stack:** `AtlasCloud-prod` was last deployed 2026-09-15. Everything since then has been built and rehearsed on staging and reaches prod in one deploy at the merge: the jobs queue and Lambda, the logs bucket, auth, and the Cognito pool replacement.
+- **Secrets:** the prod secrets exist (signing key, origin token, service token), and so does the prod signing public key.
+
+**Gaps the old outline didn't list:**
+- **Domain:** the distribution served only `next.fireatlas.org`. P1 adds `fireatlas.org` and `*.fireatlas.org`.
+- **Private bucket:** it still holds September rehearsal prefixes (`kennedy/`, `scvfd/`, `testatlas/`), from before staging existed. P6 cleans them out.
+- **Outlets bucket:** it holds the Phase 2 mirror of 8 atlases, including the abandoned `layt1/`, and no `local/` site assets.
+- **Box:** it has no prod worker yet, only `atlas-worker-staging`. P7 stages one.
+
+Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --require-approval never` on a push to main. So the prod `cdk diff` gets read before the merge, never after.
+
+**Decided 2026-11-30:**
+- The edit freeze holds until C9 passes.
+- Prod deploys from `main` at the merge (no early deploy from the branch).
+- `next.fireatlas.org` is dropped.
+- No CDK assertion test for the aliases.
+
+**Rollback in general.** Until DNS moves, the box still serves everything and the cloud is unused, so rollback means restarting the box's API. After DNS moves, rollback means pointing DNS back at the box. Every edit made on the cloud since then is lost, because the box never sees S3 writes. So the edit freeze lasts until the checks in C9 pass, and that is the decision point.
+
+**Before cutover day (no customer impact)**
+
+- **P1. Domain and certificate.**
+  - **Code (on the branch, 2026-11-30):**
+    - `AtlasCert-prod` gains `SiteCertificate` for `fireatlas.org` + `*.fireatlas.org`, beside the old `Certificate`. The old one is pinned to `next.fireatlas.org` by the `legacy_atlas_domain` context, because replacing it would try to delete a certificate the live distribution uses.
+    - The distribution's aliases are `[domain, f"*.{domain}"]`; the viewer function already maps `{atlas}.fireatlas.org` hosts.
+    - `cdk.json` `atlas_domain` is `fireatlas.org`.
+  - **Steps:**
+    1. `cdk deploy AtlasCert-prod` (it adds only `SiteCertificate`).
+    2. Add its validation CNAME in the personal account; it can take ~30 min after the CNAME is live.
+    3. Copy `SiteCertificateArn` into `cdk.json` `certificate_arn`.
+  - **Done 2026-11-30:** `SiteCertificate` is ISSUED (`…/0c296803-1bbc-43ed-bc94-7a34982403c3`) and its ARN is in `cdk.json`. The new domain and aliases take effect at C3.
+  - **Effect at C3:** the Cognito callback host and `ATLAS_PUBLIC_BASE_URL` follow the domain. `next.fireatlas.org` is dropped (Scot, 2026-11-30); the wildcard would read it as an atlas host anyway.
+  - **After cutover:** remove `legacy_atlas_domain` and deploy `AtlasCert-prod` to delete the old certificate.
+- **P2. Re-rehearse all 13 atlases on staging.** For each: seed, `atlas_config.py push --rebuild`, webmap then console on Lambda (`submit_job.py`), publish, then `verify_published.py`. Time the seed for each atlas, because the total sets the freeze window.
+- **P3. Lower DNS TTLs** in Route 53 (personal account) to 60 s, at least one old TTL before C7. Write down the current records (apex, wildcard and per-atlas) as the rollback set.
+- **P4. Google OAuth client:** add the new prod pool's `https://scs-atlas-auth-prod.auth.us-east-1.amazoncognito.com/oauth2/idpresponse` redirect URI (Scot, in Google Cloud console).
+- **P5. Prod `cdk diff` from the branch, read together.** Expect IAM, the Cognito pool replacement, the jobs queue and Lambda, the logs bucket, the aliases and the viewer function. This is the approval for the deploy that the merge triggers.
+- **P6. Clean the prod buckets.**
+  - **Private bucket:** delete `kennedy/`, `scvfd/` and `testatlas/`. Otherwise a staging catalog rebuilt from the listing would carry September objects the box no longer has.
+  - **Outlets bucket:** delete `layt1/`.
+  - **Rollback:** bucket versioning.
+- **P7. Stage the box config, not yet enabled:**
+  - **Worker env:** `/etc/atlas-worker.env` with prod values (render queue, private and outlets buckets, distribution, `ATLAS_PUBLIC_BASE_URL=https://fireatlas.org`, workspace root, shared dir, `ATLAS_LOGS_BUCKET=scs-atlas-logs-prod`).
+  - **Worker unit:** `infrastructure/systemd/atlas-worker.service` copied in. It sets `HOME`; check the installed copy does too.
+  - **Usage cron:** a prod copy of `fireatlas-usage-cloud`, reading `/etc/atlas-worker.env` and the `swales_dev/app` checkout.
+- **P8. Announce the freeze window** to SCVFD and Westport.
+
+**Cutover day**
+
+- **C1. Freeze edits.** Stop the box's uvicorn (`[u]vicorn` pkill, quit the `app` screen). nginx keeps serving every atlas read-only. Emails arriving during the freeze fail at the box and stay in `atlas-ingress`, to be reprocessed in C8.
+  - **Rollback:** restart uvicorn.
+- **C2. Final seed.** On the box, from the `swales_phase3` checkout, run `seed_atlas.py --all` into the prod private bucket. It reads `/root/swales_dev` and builds each staging catalog.
+  - **Rollback:** nothing serves from it yet.
+- **C3. Merge, which deploys prod.**
+  - **Merge:** merge `origin/main` into the branch, then the branch into `main`, and push. CI builds the image and deploys `AtlasCloud-prod` as read in P5.
+  - **In the same merge:** revert the branch's OIDC trust (#236). Close #243 and #244.
+  - **Rollback:** fix forward, because nothing public points at the cloud yet.
+- **C4. Prod Cognito users.** Create `scvfd`, `admin` and `internal` with Scot's passwords set as permanent. Put Scot's Google user in `scs-admin` after his first sign-in, which works only after C7 (callback host).
+- **C5. Box worker on prod.** Pull `main` in `/root/swales_dev/app`, `systemctl enable --now atlas-worker`, and install the prod usage cron. Leave the staging worker running (staging stays useful).
+  - **Rollback:** `systemctl disable --now atlas-worker`.
+- **C6. Build and publish all 13 atlases on prod** (`submit_job.py --env prod`). For each:
+  1. `atlas_config.py push <atlas> configuration/<atlas>.geojson --rebuild`. It must come after C2, since the seed would copy back the box's stale `staging/atlas.geojson`.
+  2. Materialize webmap, then console.
+  3. Publish.
+
+  Then run `publish_site_assets.py`. Verify each atlas with `verify_published.py` against the prod distribution's `cloudfront.net` host. For the real hostname before DNS moves, put an `/etc/hosts` line for `fireatlas.org` pointing at a CloudFront edge IP.
+  - **Also check an OSM inlet** (`osm_poi` refresh on one atlas). The Overpass User-Agent fix arrives with this merge.
+  - **Rollback:** nothing public yet.
+- **C7. Flip DNS** (personal account, zone `Z053813635B6S6EHA5GKU`): point the apex and the wildcard/per-atlas records at the distribution as alias records (target zone `Z2FDTNDATAQYW2`).
+  - **Rollback:** restore the P3 record set and restart uvicorn. That is safe only while the freeze holds.
+- **C8. Flip the email Lambda.** In `infrastructure/cdk/app.py`, set `webapp_url="https://fireatlas.org/api"` and `image_by_reference=True`, read the diff, and deploy the email stack (needs a TTY). Then run `reprocess_email.py` on whatever queued up during the freeze.
+  - **Rollback:** revert the two values and redeploy.
+- **C9. Verify, then lift the freeze.**
+  - **Pages:** `verify_published.py` on all 13 at `fireatlas.org`. Old URLs: `{atlas}.fireatlas.org`, `CURRENT/`, `outlets/html/`, `/create`, `/usage`, `/identify_as_scs`.
+  - **Logins and editing:** Scot (Google) and `scvfd` (password). One webedit delta on kennedy.
+  - **Email:** one email photo.
+  - **Box queue:** one box job (a kennedy runbook).
+  - **Usage cron:** its first run.
+  - **Not tested:** a real `/create`, which would register an SES address.
+  - **When it all passes:** tell SCVFD and Westport the freeze is over. From here, rollback means fixing forward.
+- **C10. Close the box to the public.**
+  - **Network:** close 80, 443, 9000 and the Jupyter ports in its security group; keep SSH.
+  - **Services:** stop nginx and the old `fireatlas-usage` cron.
+  - **Rollback:** reopen the security group.
+
+**After cutover:** delete the repo copies of the 13 active atlas configs, so S3 holds the only copy (4d); #248 (a logged-out `/api/usage` returns JSON, not the login page); delete the old Cognito pools (#245); #246; #247; Jupyter (below); and shrink the box (Phase 5b).
 
 #### Known gaps at cutover
 

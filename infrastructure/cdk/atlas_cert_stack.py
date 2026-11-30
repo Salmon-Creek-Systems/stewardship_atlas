@@ -14,6 +14,14 @@ Order of operations:
 
 CloudFront requires the certificate in us-east-1 regardless of where anything
 else lives.
+
+Two certificates during the cutover (2026-11-30). ``SiteCertificate`` covers
+the atlas domain and its wildcard (``fireatlas.org`` + ``*.fireatlas.org``,
+so the old ``{atlas}.fireatlas.org`` hosts reach the viewer function).
+``Certificate`` is the original ``next.fireatlas.org`` one, pinned by the
+``legacy_atlas_domain`` context so changing ``atlas_domain`` doesn't replace
+it while the live distribution still uses it. Drop that context key after
+cutover to delete it.
 """
 
 from aws_cdk import CfnOutput, Stack, aws_certificatemanager as acm
@@ -27,15 +35,25 @@ class AtlasCertStack(Stack):
         construct_id: str,
         *,
         domain_name: str,
+        legacy_domain_name: str = None,
         **kwargs,
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
-        certificate = acm.Certificate(
-            self, "Certificate",
-            domain_name=domain_name,
-            validation=acm.CertificateValidation.from_dns(),
-        )
+        if domain_name:
+            site = acm.Certificate(
+                self, "SiteCertificate",
+                domain_name=domain_name,
+                subject_alternative_names=[f"*.{domain_name}"],
+                validation=acm.CertificateValidation.from_dns(),
+            )
+            CfnOutput(self, "SiteCertificateArn", value=site.certificate_arn)
+            CfnOutput(self, "DomainName", value=domain_name)
 
-        CfnOutput(self, "CertificateArn", value=certificate.certificate_arn)
-        CfnOutput(self, "DomainName", value=domain_name)
+        if legacy_domain_name:
+            legacy = acm.Certificate(
+                self, "Certificate",
+                domain_name=legacy_domain_name,
+                validation=acm.CertificateValidation.from_dns(),
+            )
+            CfnOutput(self, "CertificateArn", value=legacy.certificate_arn)
