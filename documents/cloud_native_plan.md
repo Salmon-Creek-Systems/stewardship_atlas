@@ -387,13 +387,14 @@ Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --re
 - **P4. Google OAuth client:** add the new prod pool's `https://scs-atlas-auth-prod.auth.us-east-1.amazoncognito.com/oauth2/idpresponse` redirect URI (Scot, in Google Cloud console).
 - **P5. Prod `cdk diff` from the branch, read together.** Expect IAM, the Cognito pool replacement, the jobs queue and Lambda, the logs bucket, the aliases and the viewer function. This is the approval for the deploy that the merge triggers.
 - **P6. Clean the prod buckets.**
+  - **Done 2026-11-30** (6 + 43 objects deleted; both buckets versioned).
   - **Private bucket:** delete only `testatlas/` (six test deltas, 2026-11-18). **Leave `kennedy/` and `scvfd/` alone; they are live.**
     - **`scvfd/imports/`** holds the sources the scvfd `s3_geojson` inlets read (`easement_986_236`, `thp_haul_route`, `federated`, the THP PDF).
     - **`{atlas}/layers/{layer}/{version}/`** is the box's publish archive (kennedy 2026-09-08, scvfd 2026-11-13).
     - **No need to delete them anyway:** neither prefix has `staging/`, so `seed_atlas.py` (`is_seeded`) seeds both normally in C2.
   - **Outlets bucket:** delete `layt1/`.
   - **Rollback:** bucket versioning.
-- **P7. Stage the box config, not yet enabled:**
+- **P7. Stage the box config, not yet enabled** (done 2026-11-30: `/etc/atlas-worker.env` and the unit are installed and disabled; the repo cron file now has prod values):
   - **Worker env:** `/etc/atlas-worker.env` with prod values (render queue, private and outlets buckets, distribution, `ATLAS_PUBLIC_BASE_URL=https://fireatlas.org`, workspace root, shared dir, `ATLAS_LOGS_BUCKET=scs-atlas-logs-prod`).
   - **Worker unit:** `infrastructure/systemd/atlas-worker.service` copied in. It sets `HOME`; check the installed copy does too.
   - **Usage cron:** a prod copy of `fireatlas-usage-cloud`, reading `/etc/atlas-worker.env` and the `swales_dev/app` checkout.
@@ -410,7 +411,7 @@ Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --re
   - **In the same merge:** revert the branch's OIDC trust (#236). Close #243 and #244.
   - **Rollback:** fix forward, because nothing public points at the cloud yet.
 - **C4. Prod Cognito users.** Create `scvfd`, `admin` and `internal` with Scot's passwords set as permanent. Put Scot's Google user in `scs-admin` after his first sign-in, which works only after C7 (callback host).
-- **C5. Box worker on prod.** Pull `main` in `/root/swales_dev/app`, `systemctl enable --now atlas-worker`, and install the prod usage cron. Leave the staging worker running (staging stays useful).
+- **C5. Box worker on prod.** Pull `main` in `/root/swales_dev/app`, `systemctl enable --now atlas-worker`, and install the prod usage cron (`sudo install -m 644 -o root -g root infrastructure/cron/fireatlas-usage-cloud /etc/cron.d/` from that checkout, which replaces the staging copy). Leave the staging worker running (staging stays useful).
   - **Rollback:** `systemctl disable --now atlas-worker`.
 - **C6. Build and publish all 13 atlases on prod:** `scripts/cutover_atlases.sh --env prod --all --cdn https://d56teiv9puo3h.cloudfront.net` (no `--seed`: C2 seeded). For each:
   1. `atlas_config.py push <atlas> configuration/<atlas>.geojson --rebuild`. It must come after C2, since the seed would copy back the box's stale `staging/atlas.geojson`.
