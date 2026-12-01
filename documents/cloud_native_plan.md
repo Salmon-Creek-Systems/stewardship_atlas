@@ -383,7 +383,20 @@ Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --re
     - **abi_demo:** the script skips assets an atlas lacks. `serve_version_copy` no longer aborts a publish with nothing public (`10a2551`, a task 7 bug), and abi_demo's console stays public (`cloud.outlets: ["console"]`).
     - **mineralkinsey:** the webmap and its layers are public except `burns`.
     - **nfsc_refugia:** the two empty rasters were removed.
-- **P3. Lower DNS TTLs** in Route 53 (personal account) to 60 s, at least one old TTL before C7. Write down the current records (apex, wildcard and per-atlas) as the rollback set.
+- **P3. Lower DNS TTLs:** done 2026-11-30. All six box records are now TTL 60. The **rollback set** is A `54.241.152.98`, TTL 60, on:
+  - `fireatlas.org`
+  - `internal`
+  - `kennedy` (TTL 1800 before)
+  - `scvfd`
+  - `westportdev`
+  - `westportvfd`
+
+  Untouched by the cutover:
+  - `mail` and `westport-staging` (A `54.183.197.40`, another host)
+  - `next` (an alias to the prod distribution; remove it after cutover)
+  - the SES DKIM and ACM validation CNAMEs, and MX/TXT records
+
+  There was no wildcard record.
 - **P4. Google OAuth client:** add the new prod pool's `https://scs-atlas-auth-prod.auth.us-east-1.amazoncognito.com/oauth2/idpresponse` redirect URI (Scot, in Google Cloud console).
 - **P5. Prod `cdk diff` from the branch, read together.** Expect IAM, the Cognito pool replacement, the jobs queue and Lambda, the logs bucket, the aliases and the viewer function. This is the approval for the deploy that the merge triggers.
 - **P6. Clean the prod buckets.**
@@ -421,7 +434,7 @@ Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --re
   Then run `publish_site_assets.py`. Verify each atlas with `verify_published.py` against the prod distribution's `cloudfront.net` host. For the real hostname before DNS moves, put an `/etc/hosts` line for `fireatlas.org` pointing at a CloudFront edge IP.
   - **Also check an OSM inlet** (`osm_poi` refresh on one atlas). The Overpass User-Agent fix arrives with this merge.
   - **Rollback:** nothing public yet.
-- **C7. Flip DNS** (personal account, zone `Z053813635B6S6EHA5GKU`): point the apex and the wildcard/per-atlas records at the distribution as alias records (target zone `Z2FDTNDATAQYW2`).
+- **C7. Flip DNS** (personal account, zone `Z053813635B6S6EHA5GKU`): UPSERT the six P3 records as A + AAAA aliases to the prod distribution (`d56teiv9puo3h.cloudfront.net`, target zone `Z2FDTNDATAQYW2`), and add `*.fireatlas.org` A + AAAA aliases so old hosts with no record of their own (e.g. `fhe.fireatlas.org`) reach the viewer function too. Explicit records (`mail`, `westport-staging`) still win over the wildcard.
   - **Rollback:** restore the P3 record set and restart uvicorn. That is safe only while the freeze holds.
 - **C8. Flip the email Lambda.** In `infrastructure/cdk/app.py`, set `webapp_url="https://fireatlas.org/api"` and `image_by_reference=True`, read the diff, and deploy the email stack (needs a TTY). Then run `reprocess_email.py` on whatever queued up during the freeze.
   - **Rollback:** revert the two values and redeploy.
