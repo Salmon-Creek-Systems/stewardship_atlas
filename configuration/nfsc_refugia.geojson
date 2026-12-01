@@ -199,34 +199,6 @@
               }
             ]
           },
-          "canopy_density": {
-            "access": ["public"],
-            "geometry_type": "raster",
-            "cog": true,
-            "cog_color": "BrewerBuGn9,0,50,c",
-            "vis": {
-              "layout": {
-                "visibility": "none"
-              }
-            },
-            "paint": {
-              "raster-opacity": 0.7
-            }
-          },
-          "ladder_fuel_density": {
-            "access": ["public"],
-            "geometry_type": "raster",
-            "cog": true,
-            "cog_color": "BrewerOrRd9,0,20,c",
-            "vis": {
-              "layout": {
-                "visibility": "none"
-              }
-            },
-            "paint": {
-              "raster-opacity": 0.7
-            }
-          },
           "landfire_evc": {
             "access": ["public"],
             "geometry_type": "raster",
@@ -544,110 +516,6 @@
               "config_def": "inaturalist"
             }
           },
-          "canopy_density": {
-            "type": "inlet",
-            "out_layer": "canopy_density",
-            "config_def": "s3_geotiff",
-            "s3_bucket": "scs-internal",
-            "s3_key": "starters/foresthealth/canopy_density_2m.tif",
-            "name": "canopy_density",
-            "config": {
-              "asset_type": "inlet",
-              "fetch_type": "s3_raster",
-              "interaction": "import",
-              "data_type": "tiff",
-              "type": "inlet",
-              "out_layer": "canopy_density",
-              "config_def": "s3_geotiff",
-              "s3_bucket": "scs-internal",
-              "s3_key": "starters/foresthealth/canopy_density_2m.tif",
-              "name": "canopy_density"
-            }
-          },
-          "canopy_density_cog": {
-            "type": "eddy",
-            "config_def": "tiff_to_cog",
-            "in_layer": "canopy_density",
-            "out_layer": "canopy_density",
-            "name": "canopy_density_cog",
-            "config": {
-              "asset_type": "eddy",
-              "fetch_type": "tiff_to_cog",
-              "data_type": "tiff",
-              "type": "eddy",
-              "config_def": "tiff_to_cog",
-              "in_layer": "canopy_density",
-              "out_layer": "canopy_density",
-              "name": "canopy_density_cog"
-            }
-          },
-          "canopy_density_s3": {
-            "type": "outlet",
-            "config_def": "s3_upload",
-            "in_layer": "canopy_density",
-            "name": "canopy_density_s3",
-            "config": {
-              "asset_type": "outlet",
-              "fetch_type": "s3_upload",
-              "s3_bucket": "scs-atlas-data",
-              "type": "outlet",
-              "config_def": "s3_upload",
-              "in_layer": "canopy_density",
-              "name": "canopy_density_s3"
-            }
-          },
-          "ladder_fuel_density": {
-            "type": "inlet",
-            "out_layer": "ladder_fuel_density",
-            "config_def": "s3_geotiff",
-            "s3_bucket": "scs-internal",
-            "s3_key": "starters/foresthealth/ladder_fuel_density_2m.tif",
-            "name": "ladder_fuel_density",
-            "config": {
-              "asset_type": "inlet",
-              "fetch_type": "s3_raster",
-              "interaction": "import",
-              "data_type": "tiff",
-              "type": "inlet",
-              "out_layer": "ladder_fuel_density",
-              "config_def": "s3_geotiff",
-              "s3_bucket": "scs-internal",
-              "s3_key": "starters/foresthealth/ladder_fuel_density_2m.tif",
-              "name": "ladder_fuel_density"
-            }
-          },
-          "ladder_fuel_density_cog": {
-            "type": "eddy",
-            "config_def": "tiff_to_cog",
-            "in_layer": "ladder_fuel_density",
-            "out_layer": "ladder_fuel_density",
-            "name": "ladder_fuel_density_cog",
-            "config": {
-              "asset_type": "eddy",
-              "fetch_type": "tiff_to_cog",
-              "data_type": "tiff",
-              "type": "eddy",
-              "config_def": "tiff_to_cog",
-              "in_layer": "ladder_fuel_density",
-              "out_layer": "ladder_fuel_density",
-              "name": "ladder_fuel_density_cog"
-            }
-          },
-          "ladder_fuel_density_s3": {
-            "type": "outlet",
-            "config_def": "s3_upload",
-            "in_layer": "ladder_fuel_density",
-            "name": "ladder_fuel_density_s3",
-            "config": {
-              "asset_type": "outlet",
-              "fetch_type": "s3_upload",
-              "s3_bucket": "scs-atlas-data",
-              "type": "outlet",
-              "config_def": "s3_upload",
-              "in_layer": "ladder_fuel_density",
-              "name": "ladder_fuel_density_s3"
-            }
-          },
           "landfire_evc": {
             "type": "inlet",
             "out_layer": "landfire_evc",
@@ -854,8 +722,6 @@
               "inaturalist",
               "landfire_evc",
               "landfire_evt",
-              "canopy_density",
-              "ladder_fuel_density",
               "roads_index",
               "creeks_index"
             ],
@@ -886,8 +752,6 @@
                 "inaturalist",
                 "landfire_evc",
                 "landfire_evt",
-                "canopy_density",
-                "ladder_fuel_density",
                 "roads_index",
                 "creeks_index",
                 "processing_sites_index",

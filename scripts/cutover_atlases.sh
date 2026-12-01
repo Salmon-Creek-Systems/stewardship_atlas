@@ -86,6 +86,15 @@ on_box() {  # a command in the box checkout, as root, with the env file loaded
     "sudo bash -c 'set -a; . $BOX_ENV; set +a; cd $BOX_REPO && $1'"
 }
 
+has_asset() {  # atlas asset: does the repo config declare it?
+  "$PYTHON" - "$REPO/configuration/$1.geojson" "$2" <<'EOF'
+import json, sys
+doc = json.load(open(sys.argv[1]))
+props = doc['features'][0]['properties'] if 'features' in doc else doc
+sys.exit(0 if sys.argv[2] in (props.get('assets') or {}) else 1)
+EOF
+}
+
 job() {  # atlas kind [k=v...]
   run "$PYTHON" "$REPO/scripts/submit_job.py" --env "$ENV_NAME" "$@"
 }
@@ -117,8 +126,14 @@ for atlas in "${ATLASES[@]}"; do
   [ "$SEED" = 1 ] && step seed on_box "python3 scripts/seed_atlas.py $atlas"
   step config on_box "python3 scripts/atlas_config.py push $atlas configuration/$atlas.geojson \
     -m \"cutover_atlases.sh $ENV_NAME ${LOCAL_HEAD:0:7}\" --rebuild --yes"
-  step webmap job "$atlas" materialize asset=webmap
-  step console job "$atlas" materialize asset=console
+  # Not every atlas has both (abi_demo has no webmap).
+  for asset in webmap console; do
+    if has_asset "$atlas" "$asset"; then
+      step "$asset" job "$atlas" materialize asset="$asset"
+    else
+      echo "  -- $asset: none in $atlas, skipped"
+    fi
+  done
   step publish job "$atlas" publish
   step verify run env ATLAS_CDN_URL="$CDN" "$PYTHON" "$REPO/scripts/verify_published.py" "$atlas"
 
