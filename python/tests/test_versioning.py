@@ -442,6 +442,15 @@ class TestVersionServedAtItsOwnPrefix(unittest.TestCase):
         pointer = atlas_store.get_json(OUT, 'testatlas/current.json', client=self.client)
         self.assertEqual(pointer['version'], 'v1')
 
+    def test_an_atlas_with_no_public_outlets_still_publishes(self):
+        # abi_demo-shaped: nothing in cloud.outlets. The version copy is empty,
+        # which must not abort the publish before the pointer moves.
+        self.config['cloud']['outlets'] = []
+        result = self.publish('v1')
+        self.assertEqual(result['version_copy']['status'], 'empty')
+        self.assertEqual(result['version'], 'v1')
+        self.assertEqual(self.keys('testatlas/v1/'), [])
+
     def test_a_reserved_version_name_is_refused_before_writing(self):
         for name in ('current', 'layers', 'catalog', 'jobs', 'tmp', 'a/b'):
             with self.subTest(name=name):

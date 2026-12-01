@@ -17,7 +17,7 @@
             },
             "properties": {
                 "cloud": {
-                  "outlets": []
+                  "outlets": ["console"]
                 },
                 "name": "abi_demo",
                 "data_root": "/root/swales_dev",

@@ -856,8 +856,12 @@ def serve_version_copy(config: dict, version: str, items: list, client=None) -> 
     prefix = version_prefix(atlas_name, version)
     plan = plan_mirror_from_archive(config, items, client=client, prefix=prefix)
     if not plan:
-        raise ValueError(f"version {version} of '{atlas_name}' has nothing "
-                         f"publicly servable")
+        # An atlas with no public outlets (cloud.outlets: []) still publishes;
+        # its version just has nothing to serve. Rollback, by contrast, refuses
+        # an empty version, because it would take the site down.
+        logger.info(f"atlas_store: {atlas_name} version {version} has nothing "
+                    f"publicly servable; no version copy")
+        return {'status': 'empty', 'version': version}
     copied = copy_objects(plan, client=client)
     logger.info(f"atlas_store: serving {atlas_name} version {version} at "
                 f"{prefix}/ ({copied} objects)")
