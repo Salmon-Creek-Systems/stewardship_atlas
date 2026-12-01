@@ -451,7 +451,7 @@ Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --re
   - **Services:** stop nginx and the old `fireatlas-usage` cron.
   - **Rollback:** reopen the security group.
 
-**After cutover:** delete the repo copies of the 13 active atlas configs, so S3 holds the only copy (4d); #248 (a logged-out `/api/usage` returns JSON, not the login page); delete the old Cognito pools (#245); #246; #247; Jupyter (below); and shrink the box (Phase 5b).
+**After cutover:** first, #249: create the `atlas/anthropic-api-key` secret, because `sql_generate` is off on the cloud until it exists (Scot: priority). Then delete the repo copies of the 13 active atlas configs, so S3 holds the only copy (4d); #248 (a logged-out `/api/usage` returns JSON, not the login page); delete the old Cognito pools (#245); #246; #247; Jupyter (below); and shrink the box (Phase 5b).
 
 #### Known gaps at cutover
 
