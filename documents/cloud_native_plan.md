@@ -379,6 +379,10 @@ Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --re
       - abi_demo has no `webmap` asset (a script bug).
       - mineralkinsey's `webmap` is `internal`/`admin` but sits in `cloud.outlets`, so the public check 404s. It has never been published on the box either.
       - nfsc_refugia's `canopy_density` and `ladder_fuel_density` are empty on the box (their inlets never ran), so the webmap's COG URLs 404.
+  - **Fixed and rerun the same day: all 13 green.**
+    - **abi_demo:** the script skips assets an atlas lacks. `serve_version_copy` no longer aborts a publish with nothing public (`10a2551`, a task 7 bug), and abi_demo's console stays public (`cloud.outlets: ["console"]`).
+    - **mineralkinsey:** the webmap and its layers are public except `burns`.
+    - **nfsc_refugia:** the two empty rasters were removed.
 - **P3. Lower DNS TTLs** in Route 53 (personal account) to 60 s, at least one old TTL before C7. Write down the current records (apex, wildcard and per-atlas) as the rollback set.
 - **P4. Google OAuth client:** add the new prod pool's `https://scs-atlas-auth-prod.auth.us-east-1.amazoncognito.com/oauth2/idpresponse` redirect URI (Scot, in Google Cloud console).
 - **P5. Prod `cdk diff` from the branch, read together.** Expect IAM, the Cognito pool replacement, the jobs queue and Lambda, the logs bucket, the aliases and the viewer function. This is the approval for the deploy that the merge triggers.
