@@ -343,7 +343,7 @@ Each atlas's source `{atlas}.geojson` lives at `staging/atlas.geojson`, seeded f
 
 **Gaps the old outline didn't list:**
 - **Domain:** the distribution served only `next.fireatlas.org`. P1 adds `fireatlas.org` and `*.fireatlas.org`.
-- **Private bucket:** it still holds September rehearsal prefixes (`kennedy/`, `scvfd/`, `testatlas/`), from before staging existed. P6 cleans them out.
+- **Private bucket:** it holds live box data (scvfd's import sources, kennedy's and scvfd's publish archive) and one test prefix, `testatlas/`, which P6 deletes.
 - **Outlets bucket:** it holds the Phase 2 mirror of 8 atlases, including the abandoned `layt1/`, and no `local/` site assets.
 - **Box:** it has no prod worker yet, only `atlas-worker-staging`. P7 stages one.
 
@@ -372,11 +372,21 @@ Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --re
   - **Effect at C3:** the Cognito callback host and `ATLAS_PUBLIC_BASE_URL` follow the domain. `next.fireatlas.org` is dropped (Scot, 2026-11-30); the wildcard would read it as an atlas host anyway.
   - **After cutover:** remove `legacy_atlas_domain` and deploy `AtlasCert-prod` to delete the old certificate.
 - **P2. Re-rehearse all 13 atlases on staging:** `scripts/cutover_atlases.sh --env staging --seed --all`, from the laptop, with `/root/swales_phase3` pulled to the same HEAD. For each atlas it seeds and pushes the config on the box (ssh), runs webmap, console and publish as jobs, verifies, and prints the time of each step. The seed times set the freeze window. Only kennedy, scvfd, westport and fhe had been through the cloud path before.
+  - **First run, 2026-11-30: 10 of 13 green.**
+    - **Seed times:** 65–196 s for the nine new atlases (SFE 1.9 GB, 196 s); the four already seeded were skipped.
+    - **Other steps:** each atlas took about 1–2 min for config, webmap, console and publish.
+    - **Failures,** none of them caused by the cloud path:
+      - abi_demo has no `webmap` asset (a script bug).
+      - mineralkinsey's `webmap` is `internal`/`admin` but sits in `cloud.outlets`, so the public check 404s. It has never been published on the box either.
+      - nfsc_refugia's `canopy_density` and `ladder_fuel_density` are empty on the box (their inlets never ran), so the webmap's COG URLs 404.
 - **P3. Lower DNS TTLs** in Route 53 (personal account) to 60 s, at least one old TTL before C7. Write down the current records (apex, wildcard and per-atlas) as the rollback set.
 - **P4. Google OAuth client:** add the new prod pool's `https://scs-atlas-auth-prod.auth.us-east-1.amazoncognito.com/oauth2/idpresponse` redirect URI (Scot, in Google Cloud console).
 - **P5. Prod `cdk diff` from the branch, read together.** Expect IAM, the Cognito pool replacement, the jobs queue and Lambda, the logs bucket, the aliases and the viewer function. This is the approval for the deploy that the merge triggers.
 - **P6. Clean the prod buckets.**
-  - **Private bucket:** delete `kennedy/`, `scvfd/` and `testatlas/`. Otherwise a staging catalog rebuilt from the listing would carry September objects the box no longer has.
+  - **Private bucket:** delete only `testatlas/` (six test deltas, 2026-11-18). **Leave `kennedy/` and `scvfd/` alone; they are live.**
+    - **`scvfd/imports/`** holds the sources the scvfd `s3_geojson` inlets read (`easement_986_236`, `thp_haul_route`, `federated`, the THP PDF).
+    - **`{atlas}/layers/{layer}/{version}/`** is the box's publish archive (kennedy 2026-09-08, scvfd 2026-11-13).
+    - **No need to delete them anyway:** neither prefix has `staging/`, so `seed_atlas.py` (`is_seeded`) seeds both normally in C2.
   - **Outlets bucket:** delete `layt1/`.
   - **Rollback:** bucket versioning.
 - **P7. Stage the box config, not yet enabled:**
