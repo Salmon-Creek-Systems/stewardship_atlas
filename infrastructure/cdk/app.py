@@ -15,11 +15,11 @@ app = cdk.App()
 # --- Email photo inlet (SES → S3 → Lambda → webapp) ---
 EmailPhotoStack(
     app, "AtlasEmailPhotoStack",
-    # Still the box until cutover; then the prod distribution's /api, with
-    # image_by_reference=True (the cloud API's 6 MB request limit).
-    webapp_url="https://fireatlas.org:9000",
+    # The prod distribution's /api (since cutover, 2026-12-01). Photos go by
+    # S3 key, because a function URL takes at most 6 MB.
+    webapp_url="https://fireatlas.org/api",
     service_token_secret="atlas/service-token-prod",
-    image_by_reference=False,
+    image_by_reference=True,
     receipt_addresses=[
         "scvfd@fireatlas.org",
     ],
