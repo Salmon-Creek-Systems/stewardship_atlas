@@ -451,6 +451,14 @@ Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --re
   - **Services:** stop nginx and the old `fireatlas-usage` cron.
   - **Rollback:** reopen the security group.
 
+**Cutover done 2026-12-01/02.** Freeze 20:45 UTC; DNS moved 00:29 UTC (Dec 2); C10 done the same night. What differed from the plan:
+- **C6 rebuilt too little.** It materialized only webmap and console, but every private outlet that calls the API had the box's `https://fireatlas.org:9000` baked in: webedit on all 13, `private_webmap`, `internal_webmap`, `experimental_webmap`, `sqlquery`, `config_edit`, abi_demo's `biochar_webedit`. Scot found it in C9 (webedit); all 21 were re-materialized. `cutover_atlases.sh` must rebuild every outlet that calls the API before it's used for another environment. 18 orphaned webedit pages (layers no longer in webedit's list) still point at `:9000`; nothing links to them.
+- **Email photo ingest timed out on scvfd.** The ingest's config read hydrated the whole atlas (~600 MB for scvfd; kennedy's 59 MB fit on staging). Fixed in `72dcfb4` (also `select_features`), with `tests/test_scoped_read_sessions.py`. The SQL routes have the same problem (#250). The API timeout is now 60 s end to end, the email Lambda's 3 min (`70ea461`).
+- **No `/api/health` route;** check `/api/me` (401 logged out).
+- **`submit_job.py` doesn't route:** pass `target=box` for a box asset (the API routes by `runs_on`).
+- **C10:** the Jupyter rules (8887, 8888, 9999) stayed, because they were already laptop-only. Removed rules, for a rollback: tcp 80, 443 and 9000 from `0.0.0.0/0` on `sg-00acc74a2e9943cf8` (us-west-1). nginx is disabled; the old usage cron is at `/root/fireatlas-usage.cron.disabled-20261202`. certbot's renewal now fails (no nginx), and only Jupyter still uses that certificate.
+- **Kennedy's runbook renders 0 pages:** its `regions` is the bbox polygon (#242) and `hydrants`, `lpss`, `lidar_basemap` are empty on the box as well. South Fork Eel's runbook rendered on the box worker.
+
 **After cutover:** first, #249: create the `atlas/anthropic-api-key` secret, because `sql_generate` is off on the cloud until it exists (Scot: priority). Then delete the repo copies of the 13 active atlas configs, so S3 holds the only copy (4d); #248 (a logged-out `/api/usage` returns JSON, not the login page); delete the old Cognito pools (#245); #246; #247; Jupyter (below); and shrink the box (Phase 5b).
 
 #### Known gaps at cutover
