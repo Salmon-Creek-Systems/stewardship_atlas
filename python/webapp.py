@@ -700,7 +700,10 @@ async def select_features(payload: SelectPayload, swalename: str):
     """
     try:
         sel_fc = _selection_to_fc(payload.selection)
-        with read_session(swalename, "select_features") as session:
+        # Just the config and this layer: a full hydrate of a large atlas
+        # (scvfd ~600 MB) outlasts the API Lambda's 30 s.
+        with read_session(swalename, "select_features",
+                          wanted=asset_inputs.wanted(asset_inputs.ALWAYS + (f"layers/{payload.layer}/",))) as session:
             ac = session.config
             layer_path = versioning.atlas_path(ac, "layers") / payload.layer / f"{payload.layer}.geojson"
             if not layer_path.exists():
@@ -1369,7 +1372,7 @@ async def ingest_email_photo(payload: EmailPhotoPayload):
         # Config without a lease: everything up to the delta write is parsing
         # and an S3 photo upload, and the atlas need not be held for that. The
         # write below takes the lease just for itself.
-        with read_session(payload.atlas_name, "ingest email_photo (config)") as session:
+        with _config_session(payload.atlas_name, "ingest email_photo (config)") as session:
             ac = session.config
 
         # No sender restriction — anyone can submit photos via email.
@@ -1489,7 +1492,7 @@ async def ingest_email_photo(payload: EmailPhotoPayload):
 async def ingest_web_photo(payload: WebPhotoPayload):
     try:
         # Config without a lease; the write below takes it just for itself.
-        with read_session(payload.atlas_name, "ingest web_photo (config)") as session:
+        with _config_session(payload.atlas_name, "ingest web_photo (config)") as session:
             ac = session.config
 
         # Validate layer exists
