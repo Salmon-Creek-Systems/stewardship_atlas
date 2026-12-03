@@ -17,7 +17,7 @@ from pathlib import Path
 ACTIVE_ATLASES = [
     'scvfd', 'kennedy', 'westport', 'fhe', 'gilhamhike', 'king_range', 'napachar',
     'south_fork_eel', 'abi_demo', 'mineralkinsey', 'nfsc_refugia', 'angelo',
-    'sherwood_ranch',
+    'sherwood_ranch', 'grange',
 ]
 
 # Outlets whose page fetches its layers in the browser, so every layer they
