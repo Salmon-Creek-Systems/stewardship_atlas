@@ -153,7 +153,7 @@ def handler(event, context):
 
     try:
         resp = requests.post(f"{WEBAPP_URL}/ingest/email_photo", json=payload,
-                             headers=headers, timeout=30)
+                             headers=headers, timeout=90)  # > the API's 60 s
     finally:
         # The API has copied it (or refused it); the raw email is what is kept
         # for a retry or for inspection.

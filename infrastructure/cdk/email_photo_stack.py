@@ -130,7 +130,9 @@ class EmailPhotoStack(Stack):
                 os.path.join(os.path.dirname(__file__), "..", "lambda_build")
             ),
             role=lambda_role,
-            timeout=Duration.seconds(30),
+            # Longer than the API's 60 s (atlas_cloud_stack.API_TIMEOUT), so the
+            # API's answer, or CloudFront's 504, always arrives first.
+            timeout=Duration.minutes(3),
             memory_size=512,
             environment={
                 "WEBAPP_URL": webapp_url,

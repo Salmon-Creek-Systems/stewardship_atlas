@@ -103,6 +103,13 @@ USAGE_LOGS_PREFIX = "usage/logs/"
 # Buckets from AtlasEmailPhotoStack, shared by every env.
 PHOTO_BUCKET = "scs-atlas-data"
 INGRESS_BUCKET = "atlas-ingress"
+# How long an API request may run, end to end: the API Lambda's timeout and
+# CloudFront's wait for it. 60 s is CloudFront's ceiling without a quota
+# increase; anything longer belongs in a job. The email Lambda waits longer than
+# this (email_photo_stack.py). Raised from 30 s at cutover, when a cold scvfd
+# photo ingest took 19 s.
+API_TIMEOUT = Duration.seconds(60)
+
 # CloudFront sends this as ORIGIN_TOKEN_HEADER on every /api/* request; the API
 # refuses requests without it, so the open function URL is only usable via the
 # distribution. Must match webapp_auth.ORIGIN_TOKEN_HEADER.
@@ -347,7 +354,9 @@ class AtlasCloudStack(Stack):
                 # anything longer is a job (Phase 4, task 5).
                 memory_size=2048,
                 ephemeral_storage_size=Size.gibibytes(4),
-                timeout=Duration.seconds(30),
+                # Matches the /api/* origin's read_timeout: a request can't
+                # outlive CloudFront's wait for it.
+                timeout=API_TIMEOUT,
                 environment=api_env,
             )
         else:
@@ -468,7 +477,8 @@ class AtlasCloudStack(Stack):
                 # Everything mutating, and every protected read, goes here.
                 "/api/*": cloudfront.BehaviorOptions(
                     origin=origins.FunctionUrlOrigin(
-                        api_url, custom_headers={ORIGIN_TOKEN_HEADER: origin_token}),
+                        api_url, custom_headers={ORIGIN_TOKEN_HEADER: origin_token},
+                        read_timeout=API_TIMEOUT),
                     viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
                     allowed_methods=cloudfront.AllowedMethods.ALLOW_ALL,
                     cache_policy=cloudfront.CachePolicy.CACHING_DISABLED,
