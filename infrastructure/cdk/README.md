@@ -157,6 +157,17 @@ replacement — so find it via the `ApiFunctionName` output rather than guessing
 
 ## Notes
 
+- **Render worker (Phase 5b):** `AtlasCloud-{env}` also holds the Fargate render
+  worker (`render_worker.py`), built only when the deploy passes
+  `-c worker_image_tag=<sha>`. CI does that for each env in `WORKER_ENVS` in
+  `deploy-cloud.yml`, after pushing the image to `atlas-worker-{env}` (always
+  created, so the first deploy of a new env only makes the repo). A local
+  `cdk deploy` without the tag **removes the worker**, so pass the live tag.
+  To see it: `aws ecs describe-services --cluster atlas-{env} --services
+  atlas-worker-{env}`; desired 0 is normal when idle. `cdk synth` doesn't
+  check for dependency cycles, so a reference from the API (or
+  anything the distribution depends on) to the service is caught only by the
+  change set.
 - **Access model (task 6):** public outlets come from the outlets bucket with no
   login. `/{atlas}/staging/*` comes from the private bucket for holders of that
   atlas's CloudFront signed cookies, which `/api/auth/callback` sets for every

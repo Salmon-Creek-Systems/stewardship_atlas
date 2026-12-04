@@ -468,11 +468,22 @@ Merging to `main` *is* the prod deploy: `deploy-cloud.yml` runs `cdk deploy --re
 
 ### Phase 5 — QGIS as an async SQS worker · *M*
 - **5a.** Lambda enqueues render jobs `{atlas, asset, version}` to SQS; a worker on the box consumes them, **opens a session** like any other compute (not `/vsis3/` — see Phase 3), writes PDFs to S3, updates a status object the client polls (matches submit→spinner→poll).
-- **5b.** Box shrinks to a minimal private worker; optionally scale-from-zero on queue depth.
+- **5b.** ~~Box shrinks to a minimal private worker~~ — **done 2026-12-04, differently:** the render worker moved off the box onto ECS Fargate, scaled to zero (below).
 
 **Deliverable:** QGIS fully decoupled; box has no public exposure and no other job.
 
-A minimal 5a (queue + box worker) ships with the Phase 4 cutover; what is left here is shrinking the box and scale-from-zero.
+#### 5b as built (2026-12-04)
+
+Scot chose Fargate over shrinking the box: no warm worker (that would cost more than the box), and a container image also makes deploying into a customer's own AWS account easier.
+
+- **Image:** `infrastructure/worker/Dockerfile`, Ubuntu 22.04 with QGIS from ubuntugis, GDAL, goaccess, Playwright Chromium and fonts (Liberation for "Arial"). CI builds it for each env in `WORKER_ENVS` (`deploy-cloud.yml`), smoke-tests the imports, QGIS init and Chromium launch, and pushes to `atlas-worker-{env}`.
+- **Service:** `infrastructure/cdk/render_worker.py`. Cluster `atlas-{env}`, service `atlas-worker-{env}`, 4 vCPU / 16 GB / 100 GB scratch (~$0.23/h, only while running). Default VPC, public subnet and public IP, outbound only, because a NAT gateway (~$32/month) would cost more than the worker. The names are fixed because the worker's environment names its own service; the API's policy builds the service ARN from those names, because a reference made a dependency cycle through the distribution.
+- **Start and stop:** the API calls `ecs:UpdateService desiredCount=1` when it queues a `runs_on: box` job (`python/atlas_worker_scale.py`). The worker scales itself to 0 after 10 idle minutes; it re-checks the queue after scaling down and sets 1 back if a job arrived. A queue-visible alarm (≥1 for 2 minutes) starts it as a backstop. There's no scale-in alarm, because "nothing visible" is also true mid-render. A cold start takes ~1.5 minutes.
+- **Deploys:** CloudFormation leaves the desired count alone. Fargate's stop timeout is 120 s at most, so a deploy mid-render cuts the job and SQS redelivers it.
+- **Usage report:** an hourly EventBridge-scheduled task (minute 27) from the same image replaces the box's cron.
+- **Verified:** on staging, the SFE QGIS runbook (45 s), a DEM inlet, scvfd's game_kit, `create_atlas` from a cold worker, the usage task and the idle scale-to-zero; on prod, the SFE runbook. The box's `atlas-worker` and `atlas-worker-staging` services are stopped and disabled, and its usage cron is moved to `/root/fireatlas-usage-cloud.disabled`.
+- **Fixed on the way:** `atlas.add_htpasswds` assumed `{data_root}/roles` existed (`e15f6b8`).
+- **Not moved:** Jupyter (#251). Slides still run from `scripts/tour_slides.py` (#231); Chromium is only smoke-tested in CI.
 
 ### Phase 6 — Containerize QGIS, retire the box · *L, finish line*
 - **6a.** Bake QGIS into a Lambda container image (10 GB ceiling fits renders; each invocation gets its own memory, so stacking can never OOM a shared box again). Worker becomes a Lambda on the same queue.
