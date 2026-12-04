@@ -1,5 +1,7 @@
 # Deploy: New Atlas
 
+> **Historical (box era).** These steps set up the retired EC2 box. Atlases now run in AWS without servers; see [../architecture.md](../architecture.md).
+
 Run for each new atlas. Assumes the unified service is already running (see `unified-service.md`).
 
 Replace `{atlas}` throughout with the atlas name (e.g. `scvfd`, `kennedy`).

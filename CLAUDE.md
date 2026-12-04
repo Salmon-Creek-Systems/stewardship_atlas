@@ -8,13 +8,15 @@ A geospatial data management system for creating and maintaining fire safety atl
 
 ## Quick Links to Documentation
 
-- **Developer's Guide**: `documents/developers_guide.md` - Configuration, layers, assets, Jupyter workflows
+- **System Architecture**: `documents/architecture.md` - What runs where (as built, 2026-12): components, sessions and jobs, S3 layout, diagrams. **Start here.**
+- **Simplification Review**: `documents/development/simplification_review.md` - Code and architecture simplification ideas after the migration; nothing started
+- **Developer's Guide**: `documents/developers_guide.md` - Configuration, layers, assets, email pipeline
 - **Technical Architecture**: `documents/atlas_technical_architecture.md` - Core concepts and implementation details
 - **Data Architecture**: `documents/data_architecture.md` - Conceptual model: layers, assets, deltas, refresh, versions
 - **Data Interaction Guide**: `documents/data_interaction_guide.md` - All the ways to view/edit data
 - **QGIS Outlets**: `documents/qgis_outlets.md` - PDF generation with QGIS
 - **Roadmap**: `documents/roadmap.md` - Strategic project roadmap
-- **Cloud-Native Plan**: `documents/cloud_native_plan.md` - Phased migration to S3/CloudFront + Lambda; Phase 1 done
+- **Cloud-Native Plan**: `documents/cloud_native_plan.md` - The migration, phase by phase; done through 5b (2026-12-04), 6b (delete the box) waits on Scot
 - **CDK Runbook**: `infrastructure/cdk/README.md` - Stacks, toolchain, first-deploy steps
 - **Federation v2 Design**: `documents/development/federation_v2_design.md` - Post-cloud, one layer with many sources; design only (#224)
 
@@ -22,7 +24,7 @@ A geospatial data management system for creating and maintaining fire safety atl
 
 - **The old `html` console is retired.** Every atlas builds `console`; starters, `/create`, full builds and `atlas_full_refresh.sh` materialize it instead. nginx 301-redirects `…/outlets/html/…` → `…/outlets/console/…` (old bookmarks, QR codes, printed runbooks) and gates `console/(admin|internal)` with the same htpasswd files the html console used. The stale `html/` dirs stay on disk until the cloud cutover — don't delete them, don't link to them. Home links go to `../console/public/` (incl. webedit, for now).
 - **`versioned_outlets` must stay `[]`** on every atlas. It is a publish *copy filter* (#131 C9); the old `["html", "webmap"]` would drop the console from every version and the S3 push. `tests/test_json_configs.py::test_active_atlas_configs_are_current` enforces it.
-- **Active atlases** (kept current; listed in that test): scvfd, kennedy, westport, fhe, gilhamhike, king_range, napachar, south_fork_eel, abi_demo, mineralkinsey, nfsc_refugia, angelo, sherwood_ranch (13; `config_checks.ACTIVE_ATLASES` is the list the code uses). **Abandoned — don't update or migrate:** samuelsloop, layt1, king_range_hike, wildwood, ft*, south_fork_eel_2026_10_02, the box's backup/test dirs, and (dropped 2026-11-19) mather, isf_920, laytonville, cahto_creek_ranch. All active atlases are single-file `configuration/{atlas}.geojson`, have `show_user_location` on every webmap, and a `cloud.outlets` allowlist.
+- **Active atlases** (kept current; listed in that test): scvfd, kennedy, westport, fhe, gilhamhike, king_range, napachar, south_fork_eel, abi_demo, mineralkinsey, nfsc_refugia, angelo, sherwood_ranch, grange (14; `config_checks.ACTIVE_ATLASES` is the list the code uses, and it also drives the Cognito groups). **Abandoned — don't update or migrate:** samuelsloop, layt1, king_range_hike, wildwood, ft*, south_fork_eel_2026_10_02, the box's backup/test dirs, and (dropped 2026-11-19) mather, isf_920, laytonville, cahto_creek_ranch. All active atlases are single-file `configuration/{atlas}.geojson`, have `show_user_location` on every webmap, and a `cloud.outlets` allowlist.
 - **`/create` writes `configuration/{slug}.geojson`** in the shared checkout (not `staging/atlas.geojson`), because every console layer action and `atlas_full_refresh.sh` read the source from there. Still uncommitted on the box like other console edits (#195). On older `/create` atlases, `staging/atlas.geojson` is a stale birth copy — the repo file is the source.
 - **Help pages:** every `documents/help/*.md` starts `# Title` then `<!-- audience: user|admin|developer -->` (`python/help_docs.py`). The manuals (`user_manual.md`, `admin_manual.md`) are short narrative that links to help pages instead of repeating them; `user_guide.md` is now `developers_guide.md`. In-app `?` links open the most specific page in a new tab (`/local/documents/help/{page}.html` or a manual `#section`). `tests/test_help_docs.py` fails on a missing tag, an unlinked page, or any `?` whose target or anchor doesn't exist — add the page and a manual link together.
 - **Customer-facing copy uses US spelling.**
@@ -91,10 +93,9 @@ The full record is in `documents/cloud_native_plan.md` (Phase 4). These are the 
   - **SES:** the address is registered only when `ATLAS_ENV=prod` and the creator is logged in. This is the gate for anonymous creates, which Scot may allow later.
   - **`port: 9000`:** stays in new atlases only because `build_atlas_from_geojson` requires the key.
 - **Job runners are `(job, report)`.** `report(message)` appends to the job status's `progress`, and a rerun resets it. Every runner takes it; only create reports so far.
-- **Email Lambda is ready for cutover but still posts to the box.**
+- **Email Lambda posts to the cloud API** (flipped at cutover: `webapp_url` is `https://fireatlas.org/api`, `image_by_reference=True` in `infrastructure/cdk/app.py`).
   - **Token:** it reads `x-atlas-service-token` from `atlas/service-token-{env}` at runtime.
   - **Large photos:** with `IMAGE_BY_REFERENCE=1`, it stages the photo in `atlas-ingress/images/` (not the watched `incoming/`) and sends the key, because a function URL takes at most 6 MB. `/ingest/email_photo` reads only `images/{email}/{file}`.
-  - **At cutover:** in `infrastructure/cdk/app.py`, set `webapp_url` to the prod distribution's `/api` and `image_by_reference=True`.
   - **Rehearsing:** `scripts/rehearse_email_photo.py` runs the handler locally against any API, with no SES.
 - **Log-in/log-out link: console only** (Scot, 2026-11-28; not the webmap). `/local/js/auth_link.js` fills `<a data-auth-link>` from `/api/me`. **The console outlet renders `templates/console_new.html`;** `console.html` is the retired html console's template. Edit the former.
 - **Usage report after cutover** (`usage_report.py --source cloudfront`), run hourly at minute 27 as an ECS scheduled task from the worker image (the box cron `infrastructure/cron/fireatlas-usage-cloud` is retired).
@@ -189,15 +190,9 @@ stewardship_atlas/
 
 ## Development Environment
 
-### Server Safety Rules
+### The Box (retired 2026-12-04)
 
-**Never silently switch the server to an unrelated or old branch to access a script.** This is what the server-branch rules are protecting against: a prior incident where Claude checked out an old branch to reach a script that wasn't on main, and in doing so silently replaced live service files (`webapp.py` etc.) with stale versions. The five minutes to get the script onto main properly is never more expensive than that risk.
-
-**If a script you need isn't on main, get it onto main first** (cherry-pick or merge) before running it on the server. Don't route around it.
-
-**Temporarily checking out a feature branch for intentional testing is fine**, as long as it's deliberate and you switch back when done. The risk is silent, unintended branch switches — not intentional testing checkouts.
-
-**Long-term goal: a proper staging environment** so testing doesn't require touching the production server at all. Not yet in place — work around it carefully for now.
+The EC2 box (`i-088b520a5a06d51ac`, us-west-1, `ubuntu@54.241.152.98`) no longer serves anything or runs jobs: nginx, the `:9000` API, both workers and the usage cron are off. Scot keeps it for now as a general Unix machine and will decide later whether to stop or delete it; don't stop it without asking. Its EBS volume holds the pre-migration history (DLM snapshots, `AtlasBackup`). Box-era operating notes (screen sessions, uvicorn restarts, certbot) are in git history of this file before 2026-12-04.
 
 **Be explicit about S3 trigger scope.** Any write to a watched prefix fires Lambda. Before writing a handler that moves files within the same bucket, check whether the destination prefix is also watched.
 
@@ -218,67 +213,24 @@ Before deploying any change to a Lambda handler or S3 trigger configuration, exp
 
 ### Current Workflow
 
-Development happens in two locations:
-1. **Local (Claude Code on macOS)**: Edit code, commit to git
-2. **Remote server (emacs)**: Pull changes, run/test, sometimes edit directly
+1. **Edit locally**, run `python/tests` locally (only import-light modules run; most need the image's dependencies).
+2. **Commit and push** to the branch and to `main` (`git push origin HEAD HEAD:main`). A push touching `python/`, `infrastructure/` or the worker paths deploys **prod** via CI; dispatch staging with `gh workflow run deploy-cloud.yml --ref main -f env_name=staging`.
+3. **Exercise it on staging** without a login: `.venv/bin/python3 scripts/submit_job.py --env staging <atlas> <kind> k=v… [target=box]`, or log in at the staging CloudFront domain.
+4. **Config edits** go through `scripts/atlas_config.py pull|check|push` (the source is `{atlas}/staging/atlas.geojson` in S3).
 
-**Important**: Most functionality cannot be run locally due to QGIS dependencies and data paths. The deployed server at `/root/swales/` or `/root/swales_dev/` is the primary execution environment.
-
-### Service Operation
-
-Screen session names on the server:
-```bash
-screen -r app_{atlas}      # webapp
-screen -r jupyter_{atlas}  # jupyter
-```
-
-Start unified webapp:
-```bash
-cd /root/swales_dev/app/python
-SWALES_ROOT=/root/swales_dev ATLAS_DATA_BUCKET=scs-atlas-data \
-DAGSTER_HOME=/root/dagster_home \
-uvicorn --port 9000 --host 0.0.0.0 webapp:app --reload \
-  --ssl-certfile /etc/letsencrypt/live/fireatlas.org-0001/fullchain.pem \
-  --ssl-keyfile /etc/letsencrypt/live/fireatlas.org-0001/privkey.pem
-```
-
-**`--reload` has a race condition.** If the service was mid-flight during a `git pull`, `--reload` may not pick up the new code. Hard restart (kill screen session + relaunch) is required to guarantee new code is running (#214 drops `--reload`). Deploy loop: pull → hard restart → materialize. Restart from the laptop:
-
-```bash
-ssh -i ~/.ssh/SCSProd.pem ubuntu@54.241.152.98 'sudo pkill -f "[u]vicorn.*webapp:app"; sudo screen -S app -X quit'
-ssh -i ~/.ssh/SCSProd.pem ubuntu@54.241.152.98 'cd /root/swales_dev/app/python && sudo screen -S app -d -m bash ../scripts/start_app.sh'
-```
-
-The `[u]` bracket matters: a bare `pkill -f "uvicorn.*webapp:app"` inside `ssh … bash -c "…"` matches and kills its own shell, leaving the API down. Always confirm `curl https://fireatlas.org:9000/publish-status?swale=kennedy` returns 200 afterwards.
-
-**Ghostty + screen**: The server doesn't have Ghostty's terminfo. Run `TERM=xterm-256color screen` or add `export TERM=xterm-256color` to `~/.bashrc` on the server.
-
-Start Jupyter:
-```bash
-cd /root/swales_dev/{atlas}/staging/outlets/notebook
-jupyter notebook --config /root/swales_dev/{atlas}/staging/outlets/notebook/jupyter_notebook_config.py \
-  --debug --allow-root --port {jupyter_port}
-```
-The `jupyter_notebook_config.py` must exist with SSL cert paths — Jupyter doesn't support SSL cert paths on the CLI.
-
-### Server Paths
-
-On the deployed server:
-- Data root: `/root/swales/` (production) or `/root/swales_dev/` (development)
-- Shared data: `/root/data/`
-- Each atlas lives at: `{data_root}/{atlas_name}/`
-- Versions: `{atlas}/staging/`, `{atlas}/CURRENT/` (symlink), `{atlas}/{timestamp}/`
+System overview: `documents/architecture.md`. Logs are in CloudWatch (API, jobs and email Lambdas; the worker's `AtlasCloud-{env}-RenderWorkerLogs…` group).
 
 ### Web API Key Endpoints
+
+All are under `/api` on the site (`https://fireatlas.org/api/...`); `atlas_auth.ROUTE_ROLES` sets who may call each.
 
 | Endpoint | Purpose |
 |----------|---------|
 | `POST /delta_upload/{swalename}` | Store a delta; auto-applies (cheap layer refresh, no cascade) unless `apply: false` in payload |
 | `GET /refresh?swale={name}&asset={name}` | Re-materialize a single asset |
-| `GET /refresh_layer?swale={name}&layer={name}&mode=update\|rebuild&cascade=true\|false` | Dagster-graph layer refresh (background); needs `DAGSTER_HOME` for UI visibility |
-| `GET /refresh-layer-status` | Poll refresh job progress (single-flight per process) |
-| `GET /publish?swale={name}` | Async publish — materializes versioned outlets, creates snapshot, updates `CURRENT` |
-| `GET /publish-status?swale={name}` | Poll publish job progress |
+| `GET /refresh_layer?swale={name}&layer={name}&mode=update\|rebuild&cascade=true\|false` | Layer refresh with Dagster-ordered cascade; a job |
+| `GET /publish?swale={name}` | Publish: promotes the staging catalog, serves the version at `{version}/` and `current/`; a job |
+| `GET /job-status?swale={name}&id={id}` | Poll any job's status and progress lines |
 | `POST /save_config/{swalename}` | Persist config changes |
 | `POST /delete_layer/{swalename}/{layer}` | Delete a layer + every reference (`layer_plans`). `{"dry_run": true}` returns the plan; a real delete needs `{"confirm": layer}` and refuses while anything depends on it. Data archived to `staging/deleted_layers/` (never hydrated into sessions; still written back). Not committed (#195) |
 | `POST /import_sheet`, `GET /export_gsheet` | Google Sheets import/export |
@@ -329,21 +281,19 @@ Issues #70 (combine trace/reprocess) and #71 (unified logging, re-enable bounces
 
 ### SES Auto-Registration
 
-On the box (main), `/create_atlas` appends `{slug}@fireatlas.org` to the `atlas-email-inlet` receipt rule set. On the cloud branch it is a step of the `create_atlas` job (`atlas_create.register_email_address`, run by the box worker), taken only on prod for a logged-in creator. EC2 role needs `ses:DescribeReceiptRuleSet` + `ses:UpdateReceiptRule` (in CDK stack).
+`/create` appends `{slug}@fireatlas.org` to the `atlas-email-inlet` receipt rule set as a step of the `create_atlas` job (`atlas_create.register_email_address`, run by the Fargate render worker), taken only on prod for a logged-in creator. The worker's task role has `ses:DescribeReceiptRuleSet` + `ses:UpdateReceiptRule` (`render_worker.py`).
 
 ### Technical Console Log
 
 `/log/{swalename}` endpoint queries CloudWatch for recent Lambda invocations. Technical console fetches this live on page load. Implemented in `python/atlas_logs.py`.
 
-## Usage Report (fireatlas.org/usage/)
+## Usage Report (fireatlas.org/api/usage/)
 
-Hourly GoAccess report of real visitors, deployed 2026-10-16. `scripts/usage_report.py` (cron `infrastructure/cron/fireatlas-usage`, installed as a copy in `/etc/cron.d/`) reads `/var/log/nginx/usage.log*`, drops SCS traffic and scanners, and writes `/var/www/usage/{index,report}.html`, served at `/usage/` behind the **scvfd admin** htpasswd.
+Hourly GoAccess report of real visitors. Since cutover it reads CloudFront's logs (`usage_report.py --source cloudfront`), run hourly by an ECS scheduled task; see the "Usage report after cutover" bullet above. The box's nginx-log version (2026-10-16 to cutover) is retired.
 
-- **`usage.log` is a second, http-level log** defined in `infrastructure/nginx/fireatlas.org`: combined format + `$host` + the `fa_owner` cookie. The stock `access.log` is untouched and has neither, so the report ignores it.
-- **SCS exclusion:** visit `https://fireatlas.org/identify_as_scs` once per browser/phone (sets `fa_owner=1` on `.fireatlas.org` for 10 years). Fixed addresses go in `/etc/fireatlas/usage_exclude_ips` on the box — **not** in the repo, which is public.
+- **SCS exclusion:** visit `https://fireatlas.org/identify_as_scs` once per browser/phone (sets `fa_owner=1` on `.fireatlas.org` for 10 years). The fixed-address list was `/etc/fireatlas/usage_exclude_ips` on the box, **not** in the repo, which is public. The Fargate task has no such file, so fixed addresses aren't excluded any more (simplification review A3).
 - **Scanners:** any address that requests an exploit-probe path (`PROBE_RE`) is dropped entirely — that is ~80% of raw traffic.
 - **QR codes:** print URLs with `?src=<tag>`; `index.html` tallies them. QR scans carry no referrer, so untagged codes are indistinguishable from typed URLs.
-- Logrotate keeps **400** days (`/etc/logrotate.d/nginx` on the box, edited by hand; backup at `/root/logrotate.nginx.bak-20261016`). Logs are ~60 KB/day gzipped.
 
 ## AWS Infrastructure
 
@@ -377,7 +327,7 @@ Then `cdk deploy`. The `lambda_build/` dir is gitignored — but any `cdk synth`
 
 ### IAM Summary
 
-EC2 role (`atlas-webapp-ec2-role` / `atlas-webapp-instance-profile`, attached to i-088b520a5a06d51ac us-west-1):
+The cloud's roles are defined in CDK: the API and jobs Lambdas and the worker task role in `atlas_cloud_stack.py` / `render_worker.py`, CI's in `github_oidc_stack.py`. Box-era, for reference: EC2 role (`atlas-webapp-ec2-role` / `atlas-webapp-instance-profile`, attached to i-088b520a5a06d51ac us-west-1):
 - S3 PutObject on `scs-atlas-data`
 - CloudWatch `logs:DescribeLogStreams` + `logs:GetLogEvents` on Lambda log group
 - SES `ses:SendEmail` + `ses:SendRawEmail`
@@ -398,7 +348,7 @@ ACM DNS validation can take ~30 minutes *after* the CNAME goes live. To tell "no
 
 ### Cloud-Native Substrate (Phase 1, deployed 2026-08-17)
 
-The serverless substrate from `documents/cloud_native_plan.md`. Live but **not customer-facing** — the EC2 box still serves every atlas. Runbook and per-stack detail: `infrastructure/cdk/README.md`.
+The serverless substrate from `documents/cloud_native_plan.md`. Customer-facing since the cutover (2026-12-02); see `documents/architecture.md` for the whole system. Runbook and per-stack detail: `infrastructure/cdk/README.md`.
 
 Stacks (all **us-east-1**, since CloudFront requires its ACM cert there):
 
@@ -446,23 +396,18 @@ Absent or `enabled: false` → publish behaves exactly as before. Env fallbacks:
 - **Publish never fails on a failed S3 push** — `publish_public_outlets` logs and returns `{'status': 'error'}`. Check the publish log; a silent stale CloudFront copy is the failure mode.
 - **`ListBucket` matters as much as the writes.** Pruning stale keys is what keeps `current/` a true mirror rather than an accumulating pile of removed layers.
 
-### Backups (added 2026-08-19)
+### Backups
 
-Until Phase 6 retires the box, its EBS volume `vol-09ea03f2f799ff5c6` is the **only** copy of the hand-collected dataswale. Config is in git and inlet-derived layers (OSM, Overture, LANDFIRE, terrain) are re-derivable; hydrants, watertanks, culverts, notes, road mileage and conversations are not. It had **never been snapshotted** before 2026-08-19 (baseline: `snap-0fc5567b996cce935`).
+**Since cutover the source of truth is S3.** `scs-atlas-private-{env}` (staging, configs, archives) is versioned, and noncurrent versions are kept 365 days, so a bad write or wipe can be rolled back object by object. `scs-atlas-outlets-prod` is versioned with 90-day noncurrent expiry. **`scs-atlas-data` (field photos, COGs) is not versioned**, so a deleted photo is gone (simplification review B4).
+
+The box's EBS volume `vol-09ea03f2f799ff5c6` still holds the pre-migration history (published versions before seeding, `work/` archives), snapshotted daily:
 
 - `AtlasBackup` stack (**us-west-1**, with the volume — the cloud substrate is us-east-1) runs a DLM policy: daily retained 14, weekly retained 8. It targets the tag **`Backup=atlas-daily`** on the volume, not a hardcoded id, so a new volume is covered by tagging it.
 - **`scs-atlas-outlets-prod` is versioned** (90-day noncurrent expiry). This matters because publish *mirrors*: stale-key pruning deletes keys the new plan omits, so a publish following a bad wipe on the box would propagate the wipe. Versioning is what makes the published copy a replica rather than a mirror.
-- The threat is not only the open `:9000` API — a mistaken `clear_layer` or a volume failure loses the same data.
 
-### Phase 2 Status and What's Next
-
-**Phase 2a–2c complete (2026-08-21).** All eight atlases publish their public outlets to `scs-atlas-outlets-prod`, served by CloudFront at `next.fireatlas.org`. **No traffic goes there yet** — the box still serves everything.
-
-Use `scripts/atlas_full_refresh.sh <atlas>` for the per-atlas sequence (config rebuild → webmap → staging check → console → publish → verify). It encodes the ordering and runs a role-variant leak check on every publish. `-y` skips the staging prompt.
+### Phase 2 Notes
 
 **`console` has no root `index.html`** — all four role variants are subdirectories, so the public entry point is `console/public/`. Checking `console/` always 403s.
-
-**2d moved to Phase 4** (#160). Its stated deliverable, "box goes private", is unreachable while protected outlets and the `:9000` API still live on the box. Next up is **Phase 3** (#159) — the S3 data-layer refactor; that issue's comment carries the full starting context.
 
 ## PMTiles and Terrain
 
@@ -579,13 +524,11 @@ New materializers must be registered in `outlets_qgis_atlas.asset_methods`.
 
 Adding a new materializer requires: function → registered in `asset_methods` → `config_def` in `shared_*.json` → reference in per-atlas assets JSON → re-run `build_atlas.py config_only`.
 
-## Unified Webapp Gotchas
+## Webapp Gotchas
 
-- **`apiurl` vs `base_url`**: `base_url` includes the path (`fireatlas.org/scvfd`), so `${base_url}:9000` creates malformed URLs. Pass `apiurl` (from `app_url` in config) separately to templates.
-- **Stale `atlas_config.json`**: always check the live config on the server — it's stale if `build_atlas.py config_only` hasn't been re-run after source changes.
-- **htpasswd cascade**: after any roles change, re-run `build_atlas.py config_only` on server to regenerate htpasswd files.
+- **`apiurl` vs `base_url`**: `base_url` includes the path (`fireatlas.org/scvfd`). Pass `apiurl` (from `app_url`, always `/api`) separately to templates.
+- **Stale `atlas_config.json`**: it's a build artifact in S3 beside `atlas.geojson`; it's stale if `config_only` hasn't been re-run after a source change (`scripts/atlas_config.py push --rebuild`).
 - **CDK security changes**: need `--require-approval broadening` flag.
-- **Certbot chicken-and-egg**: comment out SSL nginx directives before first certbot run.
 
 ## QGIS Label Filtering
 
@@ -613,16 +556,6 @@ Line labels with no `label_color` default to **white with no buffer** — invisi
 **WVFD brittleness warning**: Label collision tuning felt brittle. If label layout regresses, likely culprits: `displayAll`/`avoid_label_collisions` interaction, QGIS version PAL differences, `max_labels` stacking with collision avoidance, aggregate expressions behaving differently when atlas clipping is active.
 
 ## Feature Branches and Pending Work
-
-### feature/atlas-create (pushed 2026-04-04, not yet merged or deployed)
-
-`/create` page on fireatlas.org: draw a bbox, enter a name, submit → atlas created with starter layers, materialized (html/webmap/webedit), redirect to public console.
-
-Manual step required on server before deploying nginx changes:
-```bash
-htpasswd -bc /root/swales_dev/roles/shared.htpasswd admin admin
-htpasswd -b  /root/swales_dev/roles/shared.htpasswd internal internal
-```
 
 ### pmtiles-terrain branch
 
@@ -706,12 +639,13 @@ import json
 
 gj = json.load(open("my_region.geojson"))
 
+# Normally done by /create (a create_atlas job). By hand, inside a workspace:
 config = atlas.create(
     feature_collection=gj,
-    data_root="/root/swales",
+    data_root=workspace_root,
     layers_path="configuration/myatlas_layers.json",
     assets_path="configuration/myatlas_assets.json",
-    shared_dir=Path("/root/data")
+    shared_dir=shared_dir
 )
 ```
 
@@ -723,10 +657,12 @@ config = atlas.create(
 import atlas
 import json
 
-config = json.load(open("/root/swales/myatlas/staging/atlas_config.json"))
-atlas.materialize(config, "dem")       # inlet
-atlas.materialize(config, "gdal_contours")  # eddy
-atlas.materialize(config, "webmap")    # outlet
+import atlas_session
+with atlas_session.open_session("myatlas", purpose="materialize by hand") as session:
+    atlas.materialize(session.config, "dem")            # inlet
+    atlas.materialize(session.config, "gdal_contours")  # eddy
+    atlas.materialize(session.config, "webmap")         # outlet
+# Or as the console would, on the right compute: scripts/submit_job.py
 ```
 
 **Known asset method keys**:
@@ -774,28 +710,13 @@ Each has corresponding `*_layers.json` and `*_assets.json` in `/configuration`.
 
 **Static-first**: Once generated, outlet files are static and can be viewed offline. The webapp/API is only needed when modifying data or publishing.
 
-**Actual on-disk layout**:
-```
-/data/swales/
-  {atlas}/
-    app/              ← git checkout of repo (code + shared config)
-    CURRENT -> ...    ← symlink to active published version (atlas root level)
-    staging/          ← only editable version
-      atlas_config.json
-      local -> ...    ← symlink to shared local data
-      deltas/, layers/, outlets/
-    2026-02-11/       ← immutable published snapshot
-```
+**Layout**: each atlas's tree (`staging/` with `atlas.geojson`, `atlas_config.json`, `layers/`, `deltas/`, `outlets/`) lives in S3, and compute sees it on local disk inside a session. There are no `CURRENT`, `local` or `app` symlinks any more: versions are STAC catalogs served at `{atlas}/current/` and `{atlas}/{version}/`, shared data is fetched from `shared/` on demand, and code is in the container images. Details and diagrams: `documents/architecture.md`.
 
-**Deployment model (current)**: Unified webapp — single uvicorn at `fireatlas.org:9000`, `SWALES_ROOT=/root/swales_dev`, path-based URLs. All atlases served from one process. Per-atlas model retired.
-
-**Future direction**: Scale-to-zero: static data on S3/CloudFront, API/compute only active during edit sessions. Lambda container images or ECS Fargate. Don't make decisions in config/S3/routing work that close this door.
-
-**S3 status**: Partially underway. Files currently served from S3; goal is to make S3 a proper data backend. Key wrinkle: current structure relies on symlinks (`local ->`, `CURRENT ->`); S3 doesn't support symlinks. The `app/` tree belongs in a container image, not S3.
+**Deployment model**: no servers. API and light jobs on Lambda, heavy jobs on a Fargate worker that scales to zero, static outlets on S3 behind CloudFront (cutover 2026-12-02, Phase 5b 2026-12-04).
 
 **Logistics eddy**: Exists as a notebook only — not yet a proper eddy in `eddies.py`. Fuel reduction/biochar logistics modeling; commercially interesting.
 
-**Dagster history**: Originally orchestrated with Dagster. The uniform asset method signature and `asset_methods` dict are intentional Dagster scaffolding — preserve this pattern. Old integration code at `Salmon-Creek-Systems/internal`, `python/atlas_dagster.py`. When restored, Dagster coexists with notebooks and the web console — it handles recurring maintenance and dependency-driven orchestration.
+**Dagster history**: Originally orchestrated with Dagster. The uniform asset method signature and `asset_methods` dict are intentional Dagster scaffolding — preserve this pattern. Old integration code at `Salmon-Creek-Systems/internal`, `python/atlas_dagster.py`. When restored, Dagster coexists with notebooks and the web console — it handles recurring maintenance and dependency-driven orchestration. Today Dagster runs only in-process, ordering `refresh_layer` cascades inside a session; no UI or scheduler is deployed (simplification review A9).
 
 ## Commands
 
@@ -806,16 +727,8 @@ python -m pytest tests/            # all tests
 python -m pytest tests/test_foo.py # single file
 ```
 
-### Run end-to-end tests (against live server, read-only)
-```bash
-cd python
-ATLAS_NAME=kennedy \
-ATLAS_BASE_URL=https://fireatlas.org \
-ATLAS_API_URL=https://fireatlas.org:9000 \
-ATLAS_USER=admin ATLAS_PASSWORD=admin \
-pytest tests/test_kennedy_e2e.py -v
-```
-Install deps once: `pip3 install -r requirements-dev.txt --break-system-packages && playwright install chromium`
+### End-to-end tests
+`tests/test_kennedy_e2e.py` targets the box (htpasswd logins, `:9000`) and needs porting to Cognito and `/api`. For now, check deploys with the smoke tests in `documents/developers_guide.md` ("Manual Smoke Tests") and `scripts/submit_job.py` on staging.
 
 ### Atlas CLI
 ```bash
@@ -834,11 +747,11 @@ Tests exist in `python/tests/` but haven't been run recently. Strategy going for
 
 ### Filesystem Complexity
 
-The system relies heavily on symbolic links (`local/` → shared data, `CURRENT/` → active version), directory creation with specific permissions and `.htpasswd` files, and path resolution that differs between local repo and deployed server. When debugging path issues, check `versioning.py`.
+The symlinks (`local/`, `CURRENT/`, `app/`) are gone, but a session workspace starts empty, so code that assumed a box directory existed (e.g. `{data_root}/roles`, `/etc/fireatlas/...`) fails in Lambda or on the worker. Paths come from `versioning.atlas_path()` over `config['data_root']`; shared data from `atlas_shared.py`. When debugging a missing file, check what the session hydrated (`asset_inputs.py` for the jobs Lambda).
 
 ### Config File Manipulation
 
-Atlas configs are built dynamically. The actual runtime config (`atlas_config.json`) may look different from the template files. Use `atlas.create_config()` to inspect. Always fetch live config from `https://fireatlas.org/{atlas}/staging/atlas_config.json` — the source files are not what the code runs from.
+Atlas configs are built dynamically. The actual runtime config (`atlas_config.json`) may look different from the template files. Use `atlas.create_config()` to inspect. Read the live config with `scripts/atlas_config.py pull` or from `{atlas}/staging/atlas_config.json` in the private bucket — the repo's files are not what the code runs from.
 
 ### QGIS Environment
 
@@ -846,7 +759,7 @@ QGIS Python bindings must be installed at system level (not virtualenv). Require
 
 ### Local vs Remote Paths
 
-Code references paths like `/root/swales/` which don't exist locally. For local development: mock filesystem operations, use test fixtures with relative paths, or work on modules that don't require the full data tree.
+Code builds every path from `config['data_root']`, which a session points at its workspace. For local development, open a session (needs the `atlas` profile and the full requirements), or test import-light modules with fixtures.
 
 ### Layer Config: Zoom Visibility
 

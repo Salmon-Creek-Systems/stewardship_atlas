@@ -40,7 +40,7 @@ short task pages in [help/](help/).
   - [Privacy and Data Handling](#privacy-and-data-handling)
   - [Diagnosing Email Photo Submissions](#diagnosing-email-photo-submissions)
   - [Live Email Log in the Technical Console](#live-email-log-in-the-technical-console)
-  - [Adding a New Authorised Sender](#adding-a-new-authorised-sender)
+  - [Who Can Send Photos](#who-can-send-photos)
   - [Inspecting and Reprocessing Stuck Emails](#inspecting-and-reprocessing-stuck-emails)
   - [Testing the Platform](#testing-the-platform)
   - [Updates and Maintenance](#updates-and-maintenance)
@@ -57,7 +57,7 @@ More concretely it is a set of maps and documents tied to specific types of plan
 * Grantwriters needing to gather geospatial data and maps for proposals
 * researchers and practitioners looking to work across different platforms, data formats, and toolchains in a consistent low-frction way.
 
-For more about the philosopy and design principles behind it see our [vision.markdown](Vision Statement) and for more low level technical detail see our [atals_architecture.markdown](Architectural OVerview) and [index.html](Code Documentation).
+For how the running system is built (AWS components, sessions, jobs, where data lives) see [architecture.md](architecture.md); for the data model (layers, deltas, refresh, versions) see [data_architecture.md](data_architecture.md).
 
 
 ## Examples and Use Cases
@@ -75,7 +75,7 @@ A Stewardship Atlas supports three simple "levels" of access to and control of d
 * Internal: authenticated users can view this, but not change it. "Read Only"
 * Admin: only specific users can access. Can edit the data seen by the other two access classes, release new versions of the data, and generate new output artifacts. "Read/Write Access"
 
-Currently the Stewardship does not provide user managment - there are user/password pairs your Admin users can generate and share.
+Users log in with Cognito (Google sign-in, or a password account). What a user can see and do on an atlas comes from their groups: `{atlas}-admin`, `{atlas}-internal`, or `scs-admin` for every atlas. Adding a user is a group edit in Cognito (see [infrastructure/cdk/README.md](../infrastructure/cdk/README.md)); there's no user-management page yet.
 
 ## Viewing Data
 
@@ -116,14 +116,7 @@ Access these through your atlas outlets (links typically at `/gazetteer` and `/r
 
 ### Jupyter Notebooks
 
-For exploratory analysis and custom workflows, access the **Jupyter notebook interface**. This provides:
-- Interactive Python environment
-- Direct access to all atlas data
-- Pre-configured map visualization
-- Ability to run custom analyses
-- Export results in various formats
-
-Notebooks are typically restricted to Admin access and available at `/notebook`.
+**Not available since the cloud migration (2026-12).** Notebooks ran on the EC2 box against its local copy of each atlas, which no longer holds current data. Rebuilding notebook access for the cloud is #251. Until then, work in Python locally through a session (see [Direct Python Access](#direct-python-access-advanced)).
 
 ### Files and Exports to Other Platforms
 
@@ -249,21 +242,22 @@ See: [Upload Guide](help/upload_vector.md)
 
 For bulk operations or complex edits, you can work directly with the data using Python:
 
+Atlas data lives in S3, so code works on it inside a **session**: it takes the atlas's lock, copies the files into a local workspace, runs, and writes back what changed. Needs the `atlas` AWS profile and a Python with the project's requirements.
+
 ```python
-from dataswale_geojson import layer_as_featurecollection, write_layer
+import atlas_session, dataswale_geojson
 
-# Load a layer
-config = {...}  # Your atlas configuration
-features = layer_as_featurecollection(config, 'roads')
-
-# Make changes
-for feature in features['features']:
-    # Your logic here
-    pass
-
-# Save changes
-write_layer(config, 'roads', features)
+with atlas_session.open_session('kennedy', purpose='bulk fix roads') as session:
+    config = session.config
+    fc = dataswale_geojson.layer_as_featurecollection(config, 'roads')
+    # ... inspect or compute ...
+    # To change a delta-fed layer, write a delta and refresh it rather than
+    # overwriting the layer file (see data_architecture.md):
+    # deltas_geojson.write_delta(config, 'roads', new_fc, 'create', 'sheet_import')
+    # dataswale_geojson.refresh_vector_layer(config, 'roads')
 ```
+
+Use `read_only=True` for analysis that changes nothing; it skips the lock and the write-back. For a job the console would run (materialize, refresh, publish), use `scripts/submit_job.py` instead, so it runs where the API would run it.
 
 This approach is useful for:
 - Batch updates across many features
@@ -293,8 +287,9 @@ The atlas uses a **staging and publish** model for managing data changes:
 5. Continue editing in staging for the next set of changes
 
 **Accessing Versions:**
-- Current staging: `/staging/outlets/...`
-- Published version: `/{version-name}/outlets/...`
+- Current staging (login required): `/{atlas}/staging/outlets/...`
+- The newest published version: `/{atlas}/current/outlets/...`
+- Any published version: `/{atlas}/{version-name}/outlets/...`
 - The Admin Console shows all available versions with links
 
 **Best Practices:**
@@ -333,10 +328,9 @@ The URL encodes the map position and visible layers, making it easy to direct ot
 
 Control who can see what using the three-tier access system:
 - **Public layers**: Available to anyone without login
-- **Internal layers**: Require authentication but visible to all logged-in users
-- **Admin layers**: Restricted to specific admin accounts
+- **Internal and admin layers**: Visible to users in the atlas's `{atlas}-internal` or `{atlas}-admin` group. For data the two are one private tier; the roles differ in what they can *do* (only admins publish, refresh and change configuration).
 
-Configure access per layer in your layer configuration files.
+Configure access per layer (and per outlet) with `access` in the atlas's GeoJSON. A missing `access` reads as public, so always set it.
 
 ### Embedding Maps
 
@@ -354,27 +348,15 @@ A new atlas can be created entirely through the web interface — no server acce
 1. Go to [fireatlas.org/create](https://fireatlas.org/create)
 2. **Draw the atlas area**: use the draw tool to sketch a polygon covering the geographic region of interest. The bounding box of your drawing becomes the atlas extent.
 3. **Name it**: enter a display name (e.g. *Salmon Creek VFD*). An atlas ID is generated automatically from the name (e.g. `scvfd`) — you can edit it before submitting.
-4. Click **Create Atlas**. A progress log shows what's happening. Creation typically takes under a minute.
+4. Click **Create Atlas**. Creation is a `create_atlas` job on the render worker, and the page shows its progress lines. Expect 3–5 minutes: up to ~1.5 minutes for the worker to start if it's idle, then the public-data fetches.
 5. When complete you are redirected to the new atlas's public console.
 
-**What you get out of the box:**
-- Interactive web map with OpenMapTiles Terrain basemap
-- Web editing interface for roads, creeks, and landmarks layers
-- Admin and public consoles
+**What you get:**
+- Roads, creeks and landmarks fetched from public sources for the area (Overture or OSM, the USGS National Hydrography Dataset, OpenStreetMap). A source that fails, such as an Overpass outage, is skipped with a warning; re-run its inlet from the Admin Console later.
+- Interactive web map, web editing, 3D view, and the consoles
+- On prod, when you're logged in: an email address `{slug}@fireatlas.org` for photo submissions
 
-**First steps after creation:**
-
-The atlas starts with empty layers. To populate it with publicly available data, open the Admin Console and trigger the data inlets:
-
-- **Roads** — fetches road network from Overture Maps for your area
-- **Creeks** — fetches waterways from the USGS National Hydrography Dataset
-- **Landmarks** — fetches points of interest from OpenStreetMap
-
-Each fetch runs as a background job; refresh the console to see progress. Data quality varies by region — Overture and NHD have excellent coverage across the United States; OSM coverage is strong in populated areas.
-
-**Default credentials:**
-
-New atlases use shared default credentials: `admin` / `admin` and `internal` / `internal`. These are intentionally simple placeholders. Contact your platform administrator to set up credentials specific to your atlas before sharing access with your community.
+**Access:** a new atlas has no users yet. Add people to its `{slug}-admin` and `{slug}-internal` Cognito groups, and add the atlas to `config_checks.ACTIVE_ATLASES` so its groups are created by the next deploy.
 
 ---
 
@@ -384,13 +366,13 @@ If you have a collection of geotagged photos already stored in S3 that need to b
 
 ```bash
 # Preview — no writes
-SWALES_ROOT=/root/swales_dev \
 python3 scripts/ingest_s3_photos.py scvfd s3://my-bucket/field-photos/2026-04/ --dry-run
 
 # Ingest into a specific layer
-SWALES_ROOT=/root/swales_dev \
 python3 scripts/ingest_s3_photos.py scvfd s3://my-bucket/field-photos/2026-04/ --layer poi
 ```
+
+The script works through a session, so it runs from a laptop with the `atlas` AWS profile.
 
 Photos without GPS EXIF data are skipped and reported on stdout. All valid photos from the run are written as a single delta batch. The `--layer` flag defaults to the atlas's configured `email_photo_default_layer`.
 
@@ -424,7 +406,7 @@ Add a matching entry in `{atlas}_layers.json`:
 
 On `atlas.materialize(config, 'canopy_density')` the TIFF is fetched from S3, warped to the atlas CRS, and clipped to the bounding box. It is then served as a georeferenced image overlay in the webmap. Single-band float rasters (e.g. canopy density, fuel load) receive a percentile-stretched grayscale PNG with transparent nodata pixels so they composite cleanly over the basemap.
 
-AWS credentials are handled automatically: the EC2 IAM role is used on the server, the `atlas` AWS profile is used for local development. No credentials appear in configuration files.
+AWS credentials are handled automatically: the Lambda or worker task role in the cloud, the `atlas` AWS profile for local development. No credentials appear in configuration files.
 
 #### Vector GeoJSON layers from S3
 
@@ -612,7 +594,7 @@ The atlas uses open, standard formats:
 
 **Documentation:**
 - How-to guides: [help/](help/)
-- Technical architecture: [atlas_architecture.md](atlas_architecture.md)
+- System architecture: [architecture.md](architecture.md)
 
 **Common Tasks:**
 - [View and download layers](help/export_layer.md)
@@ -659,45 +641,9 @@ Contact your atlas administrator for:
 - Downloaded data should be handled according to your organization's policies
 - Consider data licensing and attribution requirements when sharing
 
-### TLS Certificate Expired / `certbot renew` Fails
+### TLS Certificates
 
-**Symptoms:** Browsers warn the certificate has expired and API calls (port `:9000`) stop working entirely — `curl` reports `SSL certificate problem: certificate has expired` with `http_code=000` (the TLS handshake never completes, so nothing the API does matters). Running `sudo certbot renew` fails with:
-
-```
-Failed to renew certificate fireatlas.org-0001 with error: The manual plugin is not
-working ... An authentication script must be provided with --manual-auth-hook when
-using the manual plugin non-interactively.
-```
-
-**Cause:** The cert is (or was) a **wildcard** `*.fireatlas.org`. Wildcards can only be validated by **DNS-01**, and this lineage was issued with certbot's **manual** plugin (`authenticator = manual` in `/etc/letsencrypt/renewal/fireatlas.org-0001.conf`). `certbot renew` *always* runs non-interactively (it's built for cron), so it refuses to prompt for the manual DNS step regardless of you sitting at a terminal — it needs a `--manual-auth-hook`. There isn't one, so auto-renewal has silently failed every cycle since the switch to a wildcard. It only surfaces when the 90-day cert actually expires. This is **not** a terminal/`TERM` problem, and not caused by nginx config edits.
-
-**Confirm it:**
-```bash
-echo | openssl s_client -servername fireatlas.org -connect fireatlas.org:443 2>/dev/null \
-  | openssl x509 -noout -subject -dates          # look for CN=*.fireatlas.org and a past notAfter
-sudo cat /etc/letsencrypt/renewal/fireatlas.org-0001.conf   # authenticator = manual
-```
-
-**Cure (drop the wildcard → explicit SANs over HTTP-01, which auto-renews):** We only use the apex plus the `scvfd` and `westportvfd` subdomains, and they all point at this host, so HTTP-01 works. Reuse `--cert-name` so the files stay at `/etc/letsencrypt/live/fireatlas.org-0001/` — **nginx and the `:9000` launch flags don't change**, only the cert contents and authenticator:
-
-```bash
-sudo certbot certonly --nginx \
-  --cert-name fireatlas.org-0001 \
-  -d fireatlas.org -d scvfd.fireatlas.org -d westportvfd.fireatlas.org
-# confirm 'yes' when it warns the domain set changed (dropping *.fireatlas.org)
-```
-
-Then reload/restart both services that serve the cert:
-
-```bash
-sudo nginx -t && sudo systemctl reload nginx
-# HARD restart the :9000 uvicorn screen session — it loads --ssl-certfile at launch,
-# so --reload will NOT pick up the new cert. Kill the screen session and relaunch it.
-```
-
-This restores service **and** brings back unattended renewal (`authenticator` becomes `nginx`, which `certbot renew` can run on its own). Caveat: `--nginx` needs a `server_name` matching each `-d` name; if certbot can't find one for a subdomain, add it to the server block and rerun.
-
-**Alternative — keep the wildcard:** if you need arbitrary `*.fireatlas.org` subdomains, install the `dns-route53` plugin (our DNS is in Route 53, personal AWS account) and reissue with `--dns-route53`. Also fully automated, but requires the plugin plus AWS credentials with `route53:ChangeResourceRecordSets` available on the box.
+fireatlas.org's certificate is an ACM certificate on the CloudFront distribution (stack `AtlasCert-prod`), and ACM renews it automatically. The certbot notes for the old EC2 box are in git history (this file, before 2026-12-04).
 
 ### Diagnosing Email Photo Submissions
 
@@ -772,19 +718,9 @@ The **Technical Console** (accessible to admin users) shows a live view of recen
 
 This is the quickest way to monitor incoming photos day-to-day without running a command-line script.
 
-### Adding a New Authorised Sender
+### Who Can Send Photos
 
-Only addresses listed in `admin_emails` in the atlas configuration are accepted. To add a new sender:
-
-> **Note:** `admin_emails` currently serves double duty — it controls both who can submit photos via email *and* who Google Sheets exports are shared with. These are often different people (field crews vs. administrators). See issue #98 for planned split into `email_authorized_senders` and `spreadsheet_share_emails`.
-
-1. Add the email address to `admin_emails` in `configuration/{atlas}.geojson`
-2. Commit and push, then pull on the server and rebuild the atlas config:
-   ```bash
-   python scripts/build_atlas.py config_only
-   ```
-
-New submissions from that address will be accepted immediately after the config rebuild.
+Anyone can submit photos by email: `/ingest/email_photo` has no sender check (since `8f303be`). `admin_emails` in the atlas config no longer gates email; it still decides who Google Sheets exports are shared with. Per-purpose sender rules are #61, and splitting the field is #98.
 
 ### Inspecting and Reprocessing Stuck Emails
 
@@ -841,36 +777,25 @@ python -m pytest tests/ --ignore=tests/test_kennedy_e2e.py -v
 
 #### End-to-End Tests (read-only, against live server)
 
-Playwright-based browser tests that exercise the deployed platform: webmap rendering, console pages, layer GeoJSON endpoints, and the log API. These make no writes.
-
-```bash
-cd python
-ATLAS_NAME=kennedy \
-ATLAS_BASE_URL=https://fireatlas.org \
-ATLAS_API_URL=https://fireatlas.org:9000 \
-ATLAS_USER=admin ATLAS_PASSWORD=admin \
-pytest tests/test_kennedy_e2e.py -v
-```
-
-Change `ATLAS_NAME` to run against a different atlas (e.g. `scvfd`). Credentials must match that atlas's admin htpasswd.
-
-First-time setup (once per machine):
-
-```bash
-pip3 install -r python/requirements-dev.txt --break-system-packages
-playwright install chromium
-```
+`tests/test_kennedy_e2e.py` is a Playwright test written for the box: it logs in with htpasswd credentials and calls the API at `fireatlas.org:9000`. It needs porting to Cognito logins and `/api` before it can run against the cloud. Until then, check a deploy by hand (below).
 
 #### Manual Smoke Tests
 
-Quick checks you can run from the server to verify a specific atlas is healthy after a config change or redeploy:
+From a laptop with the `atlas` AWS profile and the repo's `.venv`:
 
 ```bash
-# Check the log API
-curl https://fireatlas.org:9000/log/kennedy
+# API up (401 when logged out is healthy; there is no /api/health)
+curl -s -o /dev/null -w '%{http_code}\n' https://fireatlas.org/api/me
 
-# Verify a layer GeoJSON is present and non-empty
-curl -s https://fireatlas.org/kennedy/staging/layers/roads/roads.geojson | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d['features']), 'features')"
+# A public published layer
+curl -s https://fireatlas.org/kennedy/current/layers/roads/roads.geojson | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d['features']), 'features')"
+
+# Run a job end to end on staging, printing its progress
+.venv/bin/python3 scripts/submit_job.py --env staging kennedy materialize asset=webmap
+
+# The render worker (desired 0 when idle is normal)
+aws ecs describe-services --cluster atlas-prod --services atlas-worker-prod \
+  --profile atlas --region us-east-1 --query 'services[0].{desired:desiredCount,running:runningCount}'
 
 # Reprocess a stuck email by S3 key
 python3 scripts/reprocess_email.py <s3-key>

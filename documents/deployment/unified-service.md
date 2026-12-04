@@ -1,5 +1,7 @@
 # Deploy: Unified Service (one-time)
 
+> **Historical (box era).** These steps set up the retired EC2 box. Atlases now run in AWS without servers; see [../architecture.md](../architecture.md).
+
 Run once when setting up the unified multi-atlas service on a new server.
 
 ## 1. SSL cert for apex domain

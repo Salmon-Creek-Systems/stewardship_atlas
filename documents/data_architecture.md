@@ -2,7 +2,7 @@
 
 How we think about data in the Stewardship Atlas: layers, assets, deltas,
 refresh, and versions — the conceptual model, independent of servers, APIs,
-and deployment. For those, see `atlas_technical_architecture.md`.
+and deployment. For those, see [architecture.md](architecture.md).
 
 This document describes the model settled in issue #131. Where the code has
 not yet caught up, a **Transition** note says so.
@@ -18,11 +18,16 @@ derived from it. Data flows one way:
 INLETS  →  LAYERS  →  (EDDIES →)  OUTLETS
 ```
 
-Disk is the single source of truth. No component holds authoritative state
-in memory or passes data to another component except through files in the
-dataswale. This is what keeps every execution surface — notebooks, the
-webapp, Dagster — interchangeable: they all call the same functions against
-the same files, in any order.
+The dataswale is the single source of truth. No component holds authoritative
+state in memory or passes data to another component except through files in
+the dataswale. This is what keeps every execution surface (the API, the job
+consumers, Dagster cascades, scripts) interchangeable: they all call the same
+functions against the same files, in any order.
+
+Since the cloud migration the tree lives in S3 (`{atlas}/staging/` in the
+private bucket), and code still sees files: a **session** locks the atlas,
+copies what it needs into a local workspace laid out exactly like the tree,
+runs, and writes back what changed (see [architecture.md](architecture.md)).
 
 ## Assets: the uniform unit of work
 
@@ -142,7 +147,10 @@ explicit refresh or publish. Bulk sources default to accumulate.
 ## Versions and publish
 
 `staging` is the one editable copy of the dataswale. A **version** is a
-frozen, timestamped snapshot of staging; `CURRENT` points at the latest one.
+frozen, timestamped snapshot of staging, recorded as a STAC catalog under
+`{atlas}/catalog/`; the newest is served at `{atlas}/current/` and every
+version at `{atlas}/{version}/`. Publish promotes staging's own catalog, so
+it copies and records, and never re-reads or recomputes the layers.
 
 **Publish is a pure snapshot. It computes nothing.** No inlet runs, no eddy
 runs, no outlet materializes at publish time. The guiding invariant: *what
@@ -167,18 +175,16 @@ auto-deleted.
 The `versioned_outlets` config list has exactly one meaning: which outlets
 to **copy into** the published snapshot (default: all). It is not a build
 list, not an ordering (the asset graph encodes ordering), and not a cascade
-scope.
-
-> **Transition**: as of mid-2026 the publish endpoint still materializes the
-> `versioned_outlets` list before snapshotting. Issue #131 removes this,
-> making publish the pure snapshot described here.
+scope. It must be `[]` on every active atlas (the console isn't in the old
+`["html", "webmap"]` list), and a test enforces it.
 
 ## The asset graph
 
 The full atlas — inlets, `layer_*` canonizations, eddies, outlets — forms a
-dependency DAG, built automatically from the atlas config (`atlas_dagster.py`)
-and orchestrated by Dagster. Two properties of the graph matter more than
-the tooling:
+dependency DAG, built automatically from the atlas config (`atlas_dagster.py`).
+Dagster runs it in-process, inside one session, for `refresh_layer`
+cascades; no Dagster UI or scheduler is deployed. Two properties of the graph
+matter more than the tooling:
 
 - **Edges are ordering-only.** No data passes between assets through the
   orchestrator; every asset reads its inputs from the dataswale when it

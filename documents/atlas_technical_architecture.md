@@ -5,7 +5,9 @@
 
 > **Note**: the settled conceptual model for layers, assets, deltas, refresh,
 > and versions lives in [data_architecture.md](data_architecture.md). Where
-> this older spec disagrees with it, that document wins.
+> this older spec disagrees with it, that document wins. For the running
+> system (AWS components, sessions, jobs, storage) see
+> [architecture.md](architecture.md).
 
 # Definitions
 Here are some ideas and components we'll work with a lot. We'll delve more deeply into them, but let's start with some high level overview and context.
@@ -95,15 +97,18 @@ Any implementation should provide some basic shared functionality:
 * assign_feature_id
 
 ### Current Dataswale Implemention
-A dataswale is a (local) directory structure of json, geojson, and geotiff files:
-* shared_data_store
-* swale name
-  * version name	
-	* atlas_config.json
-	* layers
-	* deltas
-	* outlets
-	
+A dataswale is a directory tree of json, geojson, and geotiff files, held in
+S3 since the cloud migration ([architecture.md](architecture.md), section 3):
+* `shared/` (source data for file-based inlets, icons)
+* `{atlas}/staging/`, the one editable copy
+	* `atlas.geojson` (source config) and `atlas_config.json` (built)
+	* `layers/`
+	* `deltas/`
+	* `outlets/`
+* published versions: a STAC catalog plus archived objects, served at `{atlas}/current/` and `{atlas}/{version}/`
+
+Compute sees the same tree on local disk inside a session, which hydrates it from S3 and writes changes back.
+
 
 ## Delta Queue
 A FeatureCollection with at target asset. Each feature has AnnotationProperties and AnnotationGeometry.
