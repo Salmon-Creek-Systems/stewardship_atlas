@@ -74,7 +74,7 @@ jobs:
           echo "ecr_repo=atlas-api-$ENV_NAME" >> "$GITHUB_OUTPUT"
           # Environments whose render queue runs on Fargate (Phase 5b). The
           # rest keep the box worker and skip the (slow) worker image build.
-          WORKER_ENVS="staging"
+          WORKER_ENVS="staging prod"
           case " $WORKER_ENVS " in
             *" $ENV_NAME "*) echo "worker=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "worker=false" >> "$GITHUB_OUTPUT" ;;
