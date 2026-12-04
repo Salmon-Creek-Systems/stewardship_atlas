@@ -1,0 +1,8 @@
+# The render worker image (infrastructure/worker/Dockerfile), on top of the API
+# image's pinned list (infrastructure/api/requirements.txt), which matches the
+# box. Here: only what the box-only (runs_on: box) jobs add.
+#
+# QGIS and the GDAL bindings (osgeo) are apt packages, not pip.
+
+# Slides (outlets_slides.py): headless Chromium. The box's version.
+playwright==1.65.1

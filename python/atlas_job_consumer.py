@@ -135,10 +135,28 @@ def work_one(s3, sqs, bucket, queue_url, runners, wait_seconds=20, extend_every=
     return 'done'
 
 
-def serve(queue_url, stop=None):
-    """The box worker loop; ``stop`` is an optional ``threading.Event``."""
-    s3, sqs, bucket = _clients()
-    runners = _runners()
+IDLE_SECONDS = 600                # Fargate: scale to zero after this long with no work
+
+
+def serve(queue_url, stop=None, target=None, ecs=None, clock=None, clients=None, runners=None):
+    """The worker loop; ``stop`` is an optional ``threading.Event``.
+
+    On Fargate (``target`` = (cluster, service), see atlas_worker_scale) the
+    loop ends once the worker has been idle ``IDLE_SECONDS`` and has scaled its
+    service to zero; ECS then sees the task exit and starts no other. On the
+    box there is no target and it runs until stopped.
+    """
+    import time
+    import atlas_worker_scale
+    clock = clock or time.monotonic
+    s3, sqs, bucket = clients or _clients()
+    runners = runners or _runners()
     logger.info(f"atlas worker: consuming {queue_url}")
+    last_work = clock()
     while stop is None or not stop.is_set():
-        work_one(s3, sqs, bucket, queue_url, runners)
+        if work_one(s3, sqs, bucket, queue_url, runners) != 'idle':
+            last_work = clock()
+        elif target and clock() - last_work >= IDLE_SECONDS:
+            if atlas_worker_scale.try_sleep(ecs, sqs, queue_url, target):
+                return
+            last_work = clock()      # not empty after all, or couldn't scale: wait again

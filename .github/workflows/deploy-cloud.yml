@@ -22,6 +22,9 @@ on:
     paths:
       - infrastructure/cdk/**
       - infrastructure/api/**
+      - infrastructure/worker/**
+      - scripts/atlas_worker.py
+      - scripts/usage_report.py
       - python/**
       - templates/**
       - configuration/shared_*.json
@@ -69,6 +72,14 @@ jobs:
             echo "context_flags=-c atlas_domain= -c certificate_arn=" >> "$GITHUB_OUTPUT"
           fi
           echo "ecr_repo=atlas-api-$ENV_NAME" >> "$GITHUB_OUTPUT"
+          # Environments whose render queue runs on Fargate (Phase 5b). The
+          # rest keep the box worker and skip the (slow) worker image build.
+          WORKER_ENVS="staging"
+          case " $WORKER_ENVS " in
+            *" $ENV_NAME "*) echo "worker=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "worker=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+          echo "worker_repo=atlas-worker-$ENV_NAME" >> "$GITHUB_OUTPUT"
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -102,6 +113,46 @@ jobs:
           docker run --rm --entrypoint python -e SWALES_ROOT=/tmp/x "$IMAGE" -c \
             "import api_handler, jobs_handler, atlas, jwt, cryptography; from osgeo import gdal; print('imports ok', gdal.__version__)"
           docker push "$IMAGE"
+          docker rmi "$IMAGE"
+
+      - name: Free runner disk for the worker image
+        if: steps.target.outputs.worker == 'true'
+        run: |
+          # The QGIS + Chromium image needs more than the runner's free space.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af >/dev/null
+          df -h /
+
+      - name: Build and push the worker image
+        id: worker
+        if: steps.target.outputs.worker == 'true'
+        run: |
+          # The stack creates the repository; on the first deploy it doesn't
+          # exist yet, so that run deploys without a worker and the next builds it.
+          if ! aws ecr describe-repositories \
+                 --repository-names "${{ steps.target.outputs.worker_repo }}" \
+                 --region "$AWS_REGION" >/dev/null 2>&1; then
+            echo "::warning::ECR repo ${{ steps.target.outputs.worker_repo }} not found; deploying without the worker this time."
+            exit 0
+          fi
+          IMAGE="${{ steps.ecr.outputs.registry }}/${{ steps.target.outputs.worker_repo }}:${GITHUB_SHA}"
+          docker build --provenance=false --sbom=false \
+            -f infrastructure/worker/Dockerfile -t "$IMAGE" .
+          # Smoke test: everything a box job needs imports, and Chromium starts.
+          docker run --rm -e SWALES_ROOT=/tmp/x "$IMAGE" python -c "
+          from qgis.core import Qgis, QgsApplication
+          from osgeo import gdal
+          import rasterio, duckdb, playwright, atlas, atlas_job_consumer, atlas_worker_scale
+          import outlets_qgis_atlas, outlets_slides, outlets_game_kit
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              p.chromium.launch(args=outlets_slides.CHROMIUM_ARGS).close()
+          app = QgsApplication([], False); app.initQgis()
+          print('worker ok: qgis', Qgis.QGIS_VERSION, 'gdal', gdal.__version__)
+          "
+          docker run --rm "$IMAGE" sh -c "goaccess --version | head -1 && command -v gdal2tiles.py"
+          docker push "$IMAGE"
+          echo "context_flag=-c worker_image_tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v5
         with:
@@ -133,5 +184,6 @@ jobs:
           cdk deploy "AtlasCloud-${{ steps.target.outputs.env_name }}" \
             -c "env_name=${{ steps.target.outputs.env_name }}" \
             -c "api_image_tag=${GITHUB_SHA}" \
+            ${{ steps.worker.outputs.context_flag }} \
             ${{ steps.target.outputs.context_flags }} \
             --require-approval never

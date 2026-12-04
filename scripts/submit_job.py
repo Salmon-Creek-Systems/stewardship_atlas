@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "python"))
 import atlas_jobs  # noqa: E402
+import atlas_worker_scale  # noqa: E402
 
 QUEUE_NAMES = {'lambda': 'atlas-jobs-{env}', 'box': 'atlas-render-{env}'}
 
@@ -32,6 +33,15 @@ def value(v):
         return json.loads(v)
     except ValueError:
         return v
+
+
+def fargate_worker(session, env):
+    """(cluster, service) from the stack's outputs, or None if it has no Fargate worker."""
+    stack = session.client('cloudformation').describe_stacks(StackName=f'AtlasCloud-{env}')['Stacks'][0]
+    outputs = {o['OutputKey']: o['OutputValue'] for o in stack.get('Outputs', [])}
+    if outputs.get('WorkerCluster') and outputs.get('WorkerService'):
+        return outputs['WorkerCluster'], outputs['WorkerService']
+    return None
 
 
 def main():
@@ -57,6 +67,10 @@ def main():
     job = atlas_jobs.new_job(args.atlas, args.kind, requested_by='submit_job.py', **params)
     job = atlas_jobs.submit(s3, sqs, bucket, queues, job, target)
     print(f"submitted {args.atlas}/{job['id']} -> {target}", flush=True)
+    if target == 'box':
+        worker = fargate_worker(session, args.env)
+        if worker and atlas_worker_scale.wake(session.client('ecs'), worker):
+            print(f"woke the Fargate worker ({worker[1]})", flush=True)
 
     shown = 0
     while True:

@@ -46,6 +46,8 @@ from aws_cdk import (
 )
 from constructs import Construct
 
+from render_worker import RenderWorker
+
 # Roles that exist for every atlas. These become Cognito groups named
 # "{atlas}-{role}"; the gated path intersects the JWT "groups" claim with the
 # outlet's required access level. Membership is data, not code — adding a user
@@ -146,6 +148,7 @@ class AtlasCloudStack(Stack):
         google_client_id: str = None,
         google_secret_name: str = None,
         api_image_tag: str = None,
+        worker_image_tag: str = None,
         callback_host_override: str = None,
         **kwargs,
     ) -> None:
@@ -294,6 +297,16 @@ class AtlasCloudStack(Stack):
         api_repo = ecr.Repository(
             self, "ApiRepo",
             repository_name=f"atlas-api-{env_name}",
+            image_scan_on_push=True,
+            removal_policy=RemovalPolicy.RETAIN,
+            lifecycle_rules=[ecr.LifecycleRule(max_image_count=10)],
+        )
+        # The render worker's image (Phase 5b; infrastructure/worker/Dockerfile).
+        # Created before any image exists, like the API's: CI pushes to it only
+        # once it does.
+        worker_repo = ecr.Repository(
+            self, "WorkerRepo",
+            repository_name=f"atlas-worker-{env_name}",
             image_scan_on_push=True,
             removal_policy=RemovalPolicy.RETAIN,
             lifecycle_rules=[ecr.LifecycleRule(max_image_count=10)],
@@ -651,6 +664,30 @@ class AtlasCloudStack(Stack):
                            f"{distribution.distribution_id}"],
             ))
 
+        # --- Render worker on Fargate (Phase 5b) -----------------------------
+        # Only with an image: CI passes worker_image_tag for the environments
+        # whose render queue Fargate consumes. Elsewhere the box worker does.
+        worker = None
+        if worker_image_tag:
+            worker = RenderWorker(
+                self, "RenderWorker",
+                env_name=env_name,
+                repo=worker_repo,
+                image_tag=worker_image_tag,
+                render_queue=render_queue,
+                private_data=private_data,
+                public_outlets=public_outlets,
+                log_bucket=log_bucket,
+                distribution=distribution,
+                app_secrets={"gspread": GSPREAD_SECRET_NAME,
+                             "anthropic": ANTHROPIC_SECRET_NAME,
+                             "secrets": app_secrets},
+                public_base_url=(f"https://{domain_name}" if domain_name else
+                                 f"https://{distribution.distribution_domain_name}"),
+                photo_bucket=PHOTO_BUCKET,
+            )
+            worker.allow_wake(api_fn)
+
         # --- Cognito ---------------------------------------------------------
         # Replaced 2026-11-19 (task 6): sign-in by username with email optional,
         # because the accounts are shared logins (`scvfd`, westport's `admin`
@@ -776,6 +813,10 @@ class AtlasCloudStack(Stack):
         CfnOutput(self, "RenderQueueUrl", value=render_queue.queue_url)
         CfnOutput(self, "JobsQueueUrl", value=jobs_queue.queue_url)
         CfnOutput(self, "ApiRepositoryUri", value=api_repo.repository_uri)
+        CfnOutput(self, "WorkerRepositoryUri", value=worker_repo.repository_uri)
+        if worker:
+            CfnOutput(self, "WorkerCluster", value=worker.cluster.cluster_name)
+            CfnOutput(self, "WorkerService", value=worker.service.service_name)
         CfnOutput(self, "ApiFunctionName", value=api_fn.function_name)
         CfnOutput(self, "UserPoolId", value=user_pool.user_pool_id)
         CfnOutput(self, "UserPoolClientId", value=web_client.user_pool_client_id)

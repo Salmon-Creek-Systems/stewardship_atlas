@@ -2,7 +2,7 @@
 
 No long-lived AWS keys in GitHub. Actions exchanges its OIDC token for this
 role, which is only permitted to assume the CDK bootstrap roles and push to the
-atlas-api ECR repositories.
+atlas-api and atlas-worker ECR repositories.
 
 Deployed once, from a laptop:
     cdk deploy AtlasGithubOidc --profile atlas
@@ -71,8 +71,8 @@ class GithubOidcStack(Stack):
             ],
         ))
 
-        # Pushing the API container image happens in the workflow, before the
-        # deploy, so it needs ECR directly.
+        # Pushing the API and render-worker images happens in the workflow,
+        # before the deploy, so it needs ECR directly.
         deploy_role.add_to_policy(iam.PolicyStatement(
             actions=["ecr:GetAuthorizationToken"],
             resources=["*"],
@@ -90,6 +90,7 @@ class GithubOidcStack(Stack):
             ],
             resources=[
                 f"arn:aws:ecr:*:{self.account}:repository/atlas-api-*",
+                f"arn:aws:ecr:*:{self.account}:repository/atlas-worker-*",
             ],
         ))
 

@@ -35,6 +35,7 @@ import atlas_lock
 import asset_inputs
 import atlas_create
 import atlas_jobs
+import atlas_worker_scale
 import atlas_session
 import atlas_store
 import atlas_workspace
@@ -890,7 +891,18 @@ def submit_job(config: dict, kind: str, **params) -> dict:
     s3, sqs, bucket, queue_urls = _job_clients()
     job = atlas_jobs.submit(s3, sqs, bucket, queue_urls, job, target)
     logging.info(f"job {job['atlas']}/{job['id']} {kind} {params} -> {target}")
+    if target == 'box':
+        _wake_render_worker()
     return job
+
+
+def _wake_render_worker():
+    """Start the Fargate render worker, which sits at zero tasks (Phase 5b)."""
+    worker = atlas_worker_scale.worker_service()
+    if worker:
+        import boto3
+        ecs = boto3.client('ecs', region_name=os.environ.get('ATLAS_JOBS_REGION', 'us-east-1'))
+        atlas_worker_scale.wake(ecs, worker)
 
 
 def _started(job: dict, **extra) -> dict:
