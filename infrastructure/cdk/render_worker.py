@@ -57,12 +57,21 @@ def service_name(env_name: str) -> str:
     return f"atlas-worker-{env_name}"
 
 
+def service_arn(stack, env_name: str) -> str:
+    """Built from the fixed names, not a reference to the service: the API
+    (whose function URL the distribution uses) and the task role (which the
+    service depends on) both need it, and a reference makes either a cycle."""
+    return (f"arn:aws:ecs:{stack.region}:{stack.account}:service/"
+            f"{cluster_name(env_name)}/{service_name(env_name)}")
+
+
 class RenderWorker(Construct):
     def __init__(self, scope: Construct, construct_id: str, *, env_name: str, repo, image_tag: str,
                  render_queue, private_data, public_outlets, log_bucket, distribution,
                  app_secrets, public_base_url: str, photo_bucket: str):
         super().__init__(scope, construct_id)
         stack = scope
+        self._stack, self._env_name = stack, env_name
 
         vpc = ec2.Vpc.from_lookup(self, "DefaultVpc", is_default=True)
         self.cluster = ecs.Cluster(self, "Cluster", vpc=vpc, cluster_name=cluster_name(env_name))
@@ -151,7 +160,7 @@ class RenderWorker(Construct):
         # The worker scales its own service to zero.
         role.add_to_principal_policy(iam.PolicyStatement(
             actions=["ecs:UpdateService"],
-            resources=[self.service.service_arn],
+            resources=[service_arn(stack, env_name)],
         ))
 
         # Backstop: visible messages start the worker if nothing else did.
@@ -204,9 +213,9 @@ class RenderWorker(Construct):
 
     def allow_wake(self, fn):
         """Let ``fn`` (the API) start the worker, and tell it which service."""
-        fn.add_environment("ATLAS_WORKER_CLUSTER", self.cluster.cluster_name)
-        fn.add_environment("ATLAS_WORKER_SERVICE", self.service.service_name)
+        fn.add_environment("ATLAS_WORKER_CLUSTER", cluster_name(self._env_name))
+        fn.add_environment("ATLAS_WORKER_SERVICE", service_name(self._env_name))
         fn.add_to_role_policy(iam.PolicyStatement(
             actions=["ecs:UpdateService"],
-            resources=[self.service.service_arn],
+            resources=[service_arn(self._stack, self._env_name)],
         ))
