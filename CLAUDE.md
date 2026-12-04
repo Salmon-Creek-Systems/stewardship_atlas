@@ -283,6 +283,8 @@ Issues #70 (combine trace/reprocess) and #71 (unified logging, re-enable bounces
 
 `/create` appends `{slug}@fireatlas.org` to the `atlas-email-inlet` receipt rule set as a step of the `create_atlas` job (`atlas_create.register_email_address`, run by the Fargate render worker), taken only on prod for a logged-in creator. The worker's task role has `ses:DescribeReceiptRuleSet` + `ses:UpdateReceiptRule` (`render_worker.py`).
 
+**Don't let a CDK deploy touch the receipt rule's recipients.** CDK lists 1 recipient; the live rule has 29, added by `/create`. A deploy that rewrites the rule drops email for the rest (#259). `/create` atlases also get no Cognito groups until a CDK deploy (#261).
+
 ### Technical Console Log
 
 `/log/{swalename}` endpoint queries CloudWatch for recent Lambda invocations. Technical console fetches this live on page load. Implemented in `python/atlas_logs.py`.
@@ -728,7 +730,7 @@ python -m pytest tests/test_foo.py # single file
 ```
 
 ### End-to-end tests
-`tests/test_kennedy_e2e.py` targets the box (htpasswd logins, `:9000`) and needs porting to Cognito and `/api`. For now, check deploys with the smoke tests in `documents/developers_guide.md` ("Manual Smoke Tests") and `scripts/submit_job.py` on staging.
+`tests/test_kennedy_e2e.py` targets the box (htpasswd logins, `:9000`) and needs porting to Cognito and `/api` (#263). For now, check deploys with the smoke tests in `documents/developers_guide.md` ("Manual Smoke Tests") and `scripts/submit_job.py` on staging.
 
 ### Atlas CLI
 ```bash
