@@ -167,6 +167,8 @@ def add_htpasswds(config, path, access):
 
     if not roles_path.exists():
         logger.info(f"Creating new roles file in {roles_path}...")
+        # The box always had {data_root}/roles; a fresh worker container doesn't.
+        roles_path.parent.mkdir(parents=True, exist_ok=True)
         with open(roles_path, 'w') as fo:
             json.dump(DEFAULT_ROLES, fo)
     

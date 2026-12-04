@@ -86,5 +86,17 @@ class TestCreateLeavesRegionsAlone(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
 
 
+@unittest.skipUnless(ATLAS_AVAILABLE, "atlas needs server deps")
+class TestHtpasswdRolesDir(unittest.TestCase):
+    """A fresh worker container has no {data_root}/roles; create must not need it."""
+
+    def test_creates_missing_roles_dir(self):
+        with tempfile.TemporaryDirectory() as root, patch('os.system'):
+            outlet = Path(root) / 'a' / 'staging' / 'outlets' / 'console'
+            outlet.mkdir(parents=True)
+            atlas.add_htpasswds({'data_root': root, 'name': 'a'}, outlet, ['admin'])
+            self.assertTrue((Path(root) / 'roles' / 'a_roles.json').exists())
+
+
 if __name__ == '__main__':
     unittest.main()
