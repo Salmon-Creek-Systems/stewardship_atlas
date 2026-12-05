@@ -14,11 +14,11 @@ except ImportError:      # pragma: no cover
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'land_clusters'))
 
 
-def parcel(acres, canopy=70, frontage=0, adjoins=0, protected=None, thp=10000):
-    return {'acres': acres, 'canopy_pct': canopy, 'building_count': 0,
+def parcel(acres, canopy=70, frontage=0, adjoins=0, protected=None, thp=10000, road=None, buildings=0):
+    return {'acres': acres, 'canopy_pct': canopy, 'building_count': buildings,
             'creek_frontage_m': frontage, 'thp_dist_m': thp,
             'adjoins_protected_m': adjoins, 'adjoins_protected': ['BLM'] if adjoins else [],
-            'protected': protected}
+            'protected': protected, 'road': road}
 
 
 def forest_graph():
@@ -76,8 +76,8 @@ class TestWorkingForest(unittest.TestCase):
         P = self.graph['parcels']
         for c in self.out['clusters']:
             for p in c['members']:
-                self.assertTrue(self.lenses.o7_eligible(p, P, {}))
-            self.assertTrue(self.lenses.o7_meets(set(c['members']), P))
+                self.assertTrue(self.lenses.eligibility(p, P, {}, self.lenses.FOREST)[0])
+            self.assertTrue(self.lenses.meets(set(c['members']), P, self.lenses.FOREST))
         self.assertEqual(set(self.clusters_by_member()),
                          {frozenset({'P1', 'P2', 'P3', 'P4', 'P5'}), frozenset({'Q1', 'Q2', 'Q3'})})
 
@@ -104,6 +104,18 @@ class TestWorkingForest(unittest.TestCase):
         for c in self.out['clusters']:
             acres = sum(self.graph['parcels'][p]['acres'] for p in c['members'])
             self.assertIn(f"{len(c['members'])} forested parcels, {round(acres):,} acres", c['reason'])
+
+    def test_excluded_by_names_the_check(self):
+        why = self.out['parcels']
+        self.assertEqual(why['X']['excluded_by'], 'canopy_pct 20 not >= 50')
+        self.assertEqual(why['Y']['excluded_by'], 'protected')
+        out = self.lenses.working_forest(self.graph, {'P1': 'declined'})
+        self.assertEqual(out['parcels']['P1']['excluded_by'], 'declined')
+
+    def test_keystones_carry_reasons(self):
+        ks = self.out['keystones']
+        self.assertIn('splits', ks['P2']['reason'])
+        self.assertIn('#', ks['X']['reason'])
 
     def test_interest_raises_readiness(self):
         out = self.lenses.working_forest(self.graph, {'Q1': 'committed'})
@@ -137,7 +149,7 @@ class TestRiparianCorridor(unittest.TestCase):
         self.assertNotIn('E', ks)
 
     def test_declined_parcel_breaks_the_corridor(self):
-        params = dict(self.lenses.O8, min_corridor_m=900)
+        params = dict(self.lenses.RIPARIAN, min_corridor_m=900)
         before = self.lenses.riparian_corridor(self.graph, {}, params)
         after = self.lenses.riparian_corridor(self.graph, {'A': 'declined'}, params)
         self.assertIn('r1', before['clusters'][0]['reaches'])
@@ -145,7 +157,7 @@ class TestRiparianCorridor(unittest.TestCase):
         self.assertFalse(after['parcels']['A']['eligible'])
 
     def test_bridge(self):
-        params = dict(self.lenses.O8, min_parcels=1, min_corridor_m=900)
+        params = dict(self.lenses.RIPARIAN, min_parcels=1, min_corridor_m=900)
         out = self.lenses.riparian_corridor(bridge_creek_graph(), {}, params)
         self.assertEqual(out['parcels']['M']['keystone'], 'bridge')
 
@@ -155,28 +167,71 @@ class TestRiparianCorridor(unittest.TestCase):
         self.assertIn('1 gap parcel (300 m uncovered)', c['reason'])
 
 
-class TestOptionSwitcherTemplate(unittest.TestCase):
-    """map.html carries OPTION_SWITCHER; a webmap without the key gets null,
-    which webmap.js treats as "no switcher"."""
-    ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'templates')
+def road_graph():
+    """Road segments (junction names in brackets); exits at [x1] and [x2].
 
-    def render(self, **values):
-        import string
-        with open(os.path.join(self.ROOT, 'map.html')) as f:
-            template = f.read()
-        fields = {name for _, name, _, _ in string.Formatter().parse(template) if name}
-        self.assertIn('option_switcher', fields)
-        return template.format(**({name: '' for name in fields} | values))
+        [x1]-c1-[a]-c2-[b]-c3-[x2]      county road between two exits
+                 |
+                 p1                     private entrance
+                 |
+                [c]-p2-[d]  [c]-p3-[e]  two private dead ends behind it
 
-    def test_absent_renders_null(self):
-        import json
-        html = self.render(option_switcher=json.dumps(None))
-        self.assertIn('const OPTION_SWITCHER = null;', html)
+    Parcels: A, B on p2; C on p3; D on c2 (county, two ways out)."""
+    def seg(a, b, county, name=None):
+        return {'length_m': 500, 'name': name, 'functional': 'Local Roads' if county else 'Private',
+                'county': county, 'ends': [a, b]}
+    roads = {'c1': seg('x1', 'a', True, 'Salmon Creek Rd'), 'c2': seg('a', 'b', True, 'Salmon Creek Rd'),
+             'c3': seg('b', 'x2', True, 'Salmon Creek Rd'), 'p1': seg('a', 'c', False),
+             'p2': seg('c', 'd', False), 'p3': seg('c', 'e', False)}
+    P = {'A': parcel(20, road='p2', buildings=1), 'B': parcel(20, road='p2'),
+         'C': parcel(20, road='p3', buildings=2), 'D': parcel(20, road='c2')}
+    return {'parcels': P, 'parcel_edges': [], 'fronts': [], 'reaches': {}, 'reach_edges': [],
+            'roads': roads, 'exits': ['x1', 'x2']}
 
-    def test_webmap_js_guards_on_null(self):
-        with open(os.path.join(self.ROOT, 'js', 'webmap.js')) as f:
-            js = f.read()
-        self.assertIn("if (typeof OPTION_SWITCHER === 'undefined' || !OPTION_SWITCHER) return;", js)
+
+@unittest.skipIf(networkx is None, 'networkx not installed')
+class TestSharedEgress(unittest.TestCase):
+    def setUp(self):
+        import lenses
+        self.lenses = lenses
+        self.graph = road_graph()
+
+    def test_dominator_chains(self):
+        chains = self.lenses.road_dominators(self.graph)
+        self.assertEqual(chains['p2'], ['p2', 'p1'])
+        self.assertEqual(chains['p1'], ['p1'])
+        # A county segment between two exits is dominated by nothing else.
+        self.assertEqual(chains['c2'], ['c2'])
+
+    def test_cluster_behind_the_private_entrance(self):
+        out = self.lenses.shared_egress(self.graph)
+        self.assertEqual(len(out['clusters']), 1)
+        c = out['clusters'][0]
+        self.assertEqual(c['members'], ['A', 'B', 'C'])
+        self.assertEqual(c['entrance'], 'p1')
+        self.assertEqual(out['keystones']['p1']['type'], 'bottleneck')
+        self.assertIn('3 parcels (3 buildings) get out only through a private road off Salmon Creek Rd',
+                      c['reason'])
+        self.assertIsNone(out['parcels']['D']['cluster'])
+
+    def test_a_second_way_out_dissolves_it(self):
+        self.graph['roads']['p4'] = {'length_m': 500, 'name': None, 'functional': 'Private',
+                                     'county': False, 'ends': ['d', 'x2']}
+        out = self.lenses.shared_egress(self.graph)
+        self.assertEqual(out['clusters'], [])
+
+
+@unittest.skipIf(networkx is None, 'networkx not installed')
+class TestBurnGrazing(unittest.TestCase):
+    def test_open_land_only(self):
+        import lenses
+        graph = forest_graph()
+        for pid in ('Q1', 'Q2', 'Q3'):
+            graph['parcels'][pid]['canopy_pct'] = 20
+        out = lenses.burn_grazing(graph)
+        # X (open, 40 acres) touches Q1, so it joins them.
+        self.assertEqual([c['members'] for c in out['clusters']], [['Q1', 'Q2', 'Q3', 'X']])
+        self.assertTrue(out['parcels']['P1']['excluded_by'].startswith('canopy_pct'))
 
 
 if __name__ == '__main__':

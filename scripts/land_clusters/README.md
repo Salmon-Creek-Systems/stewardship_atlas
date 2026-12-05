@@ -14,7 +14,7 @@ W=/some/work/dir; R=$(git rev-parse --show-toplevel); PY=$R/.venv/bin/python3   
 
 # inputs
 aws s3 cp s3://scs-atlas-private-prod/shared/humboldt_parcels.geojson $W/ --profile atlas
-for l in creeks buildings thp_boundaries; do
+for l in creeks buildings thp_boundaries roads; do
   aws s3 cp s3://scs-atlas-private-prod/scvfd/staging/layers/$l/$l.geojson $W/ --profile atlas; done
 # canopy: NLCD/USFS Tree Canopy Cover 2021, clipped server-side (EPSG:5070, X/Y axes)
 curl -o $W/tcc.tif "https://www.mrlc.gov/geoserver/mrlc_download/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=mrlc_download__nlcd_tcc_conus_2021_v2021-4&subset=X(-2331455,-2311684)&subset=Y(2244911,2262972)&format=image/geotiff"
@@ -27,9 +27,11 @@ $PY $R/scripts/land_clusters/build_graph.py $W
 $PY $R/scripts/land_clusters/run.py $W --interest $R/scripts/land_clusters/interest_FAKE.csv
 
 # load into scvfd (layers + assets already in its config)
-for f in land_parcels.geojson protected_areas.geojson canopy_cover.tif; do
-  aws s3 cp $W/$f s3://scs-atlas-private-prod/scvfd/imports/$f --profile atlas; done
-$PY $R/scripts/submit_job.py --env prod scvfd refresh_layer layer=land_parcels mode=rebuild cascade=false
+L="land_parcels land_forest land_riparian land_burn land_egress land_forest_keystones land_riparian_keystones land_burn_keystones land_egress_keystones"
+for l in $L protected_areas; do
+  aws s3 cp $W/$l.geojson s3://scs-atlas-private-prod/scvfd/imports/ --profile atlas; done
+for l in $L protected_areas; do
+  $PY $R/scripts/submit_job.py --env prod scvfd refresh_layer layer=$l mode=rebuild cascade=false; done
 $PY $R/scripts/submit_job.py --env prod scvfd materialize asset=land_webmap
 ```
 
@@ -40,13 +42,16 @@ in a session), then `materialize asset=canopy_cover_cog target=box`.
 ## Files
 
 - `build_graph.py`: geometry → `graph.json` (parcel attributes, shared-boundary and
-  creek-frontage edges, perennial reach network) plus `parcels_base.geojson`,
+  creek-frontage edges, perennial reach network, road graph with exits and each
+  parcel's access road) plus `parcels_base.geojson`, `roads_base.geojson`,
   `protected_areas.geojson`, `canopy_cover.tif`.
-- `lenses.py`: the two lenses, option 7 (working-forest easement: components, big ones
-  split by Louvain) and option 8 (riparian corridor: runs of covered reaches across
-  short gaps). Keystones: `critical` (cluster fails without it), `bridge` (splits it,
-  largest piece under 75%), `gap` (non-member whose land joins clusters or fills a gap).
-  networkx only; tested by `python/tests/test_land_clusters.py`.
-- `run.py`: runs both lenses and writes `land_parcels.geojson` with `o7_*`/`o8_*`
-  properties, including precomputed `color`/`opacity`/`line_color`/`line_width` that
-  `land_webmap`'s option switcher paints from.
+- `lenses.py`: four lenses, each with `include`/`exclude` eligibility lists. Working
+  forest (option 7) and burn/grazing: components of shared boundaries, big ones split
+  by Louvain. Riparian corridor (option 8): runs of covered reaches across short gaps.
+  Shared egress: dominator tree of the road graph. Keystones: `critical`, `bridge`,
+  `gap` (parcels) and `bottleneck` (road segments), each with a reason. networkx only;
+  tested by `python/tests/test_land_clusters.py`.
+- `run.py`: runs the lenses and writes one parcels layer and one keystone-outline layer
+  per lens, plus `land_parcels` (shared attributes). Paint values (`color`, `opacity`
+  by score band, `line_color`, `vector_width`) are precomputed so the layer config
+  just reads them.

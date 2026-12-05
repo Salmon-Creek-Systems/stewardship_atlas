@@ -9,10 +9,11 @@ Reads scvfd inputs from a local work directory and writes:
     WORK/parcels_base.geojson  the parcel polygons (EPSG:4326), keyed by pid
     WORK/protected_areas.geojson  CPAD holdings + CCED easements, tidied
     WORK/canopy_cover.tif      the canopy raster with a real nodata (255)
+    WORK/roads_base.geojson    road segments (EPSG:4326), keyed by segment id
 
 Inputs expected in WORK (fetched by hand, see README.md):
     humboldt_parcels.geojson  (s3://scs-atlas-private-prod/shared/)
-    creeks.geojson, buildings.geojson, thp_boundaries.geojson  (scvfd staging layers)
+    creeks.geojson, buildings.geojson, thp_boundaries.geojson, roads.geojson  (scvfd staging layers)
     tcc.tif   NLCD/USFS Tree Canopy Cover 2021, MRLC WCS clip, EPSG:5070
     cpad.geojson, cced.geojson  (CNRA ArcGIS REST bbox queries)
 
@@ -26,7 +27,7 @@ import geopandas as gpd
 import numpy as np
 import rasterio
 import rasterio.mask
-from shapely.geometry import box, mapping
+from shapely.geometry import Point, box, mapping
 
 # scvfd's dataswale bbox
 BBOX = (-123.99695934595182, 40.16, -123.83251148547124, 40.26)
@@ -35,6 +36,10 @@ MIN_SHARED_M = 20        # shorter shared boundaries (corners) are not neighbors
 ADJOIN_TOL_M = 15        # assessor and CPAD lines don't coincide exactly
 PROTECTED_FRAC = 0.5     # parcel counts as already protected above this overlap
 PERENNIAL_FCODES = {46006, 55800}   # perennial stream, artificial path (mainstem through ponds)
+ROAD_SNAP_M = 5          # road endpoints closer than this are one junction
+EXIT_EDGE_M = 60         # a road end this close to (or past) the atlas edge is an exit
+ACCESS_MAX_M = 400       # parcels farther than this from any road get no access road
+COUNTY_ROADS = {'Local Roads', 'Minor Collectors', 'Major Collectors', 'Principal Arterials'}
 
 
 def load_parcels(work):
@@ -188,6 +193,40 @@ def main(work):
                           for segs in ends.values() for a in segs for b in segs if a != b})
     print(f"{len(reaches)} perennial reaches, {len(reach_edges)} reach links")
 
+    # --- roads: segments, junctions, exits, parcel access ----------------------
+    roads = gpd.read_file(work / 'roads.geojson').to_crs(METRIC).reset_index(drop=True)
+    roads['sid'] = [f"s{i}" for i in range(len(roads))]
+    inner = gpd.GeoSeries([box(*BBOX)], crs=4326).to_crs(METRIC).iloc[0].buffer(-EXIT_EDGE_M)
+    road_segs, exits = {}, set()
+    for _, r in roads.iterrows():
+        g = r.geometry
+        coords = list(g.coords) if g.geom_type == 'LineString' else [c for part in g.geoms for c in part.coords]
+        ends = []
+        for c in (coords[0], coords[-1]):
+            node = f"{round(c[0] / ROAD_SNAP_M)}_{round(c[1] / ROAD_SNAP_M)}"
+            ends.append(node)
+            if not inner.contains(Point(c)):
+                exits.add(node)
+        functional = r.get('FUNCTIONAL')
+        name = r.get('FULLRDNAME')
+        if not name or name == 'PRIVATE DR' or name.startswith('UNN'):
+            name = None             # placeholders, not names
+        road_segs[r['sid']] = {'length_m': round(g.length, 1), 'name': name.title() if name else None,
+                               'functional': functional, 'county': functional in COUNTY_ROADS,
+                               'ends': ends}
+    # Access point: the parcel's largest building if it has one, else its centre.
+    access_pt = {pid: geom.representative_point() for pid, geom in geoms.items()}
+    by_parcel = bcount.assign(area=buildings.loc[bcount.index].area).sort_values('area')
+    for idx, row in by_parcel.iterrows():
+        access_pt[row['pid']] = centroids.geometry.loc[idx]
+    r_sindex = roads.sindex
+    access = {}
+    for pid, pt in access_pt.items():
+        j, dist = r_sindex.nearest(pt, return_distance=True)
+        if dist[0] <= ACCESS_MAX_M:
+            access[pid] = roads['sid'].iloc[j[1][0]]
+    print(f"{len(road_segs)} road segments, {len(exits)} exit nodes, {len(access)} parcels with road access")
+
     # --- write ----------------------------------------------------------------
     nodes = {}
     for _, p in parcels.iterrows():
@@ -201,12 +240,15 @@ def main(work):
             'adjoins_protected_m': adjoins_m[pid],
             'adjoins_protected': adjoins_names[pid],
             'protected': protected_by.get(pid),
+            'road': access.get(pid),
         }
     graph = {'parcels': nodes, 'parcel_edges': parcel_edges, 'fronts': fronts,
-             'reaches': reaches, 'reach_edges': [list(e) for e in reach_edges]}
+             'reaches': reaches, 'reach_edges': [list(e) for e in reach_edges],
+             'roads': road_segs, 'exits': sorted(exits)}
     (work / 'graph.json').write_text(json.dumps(graph, indent=1))
 
     parcels[['pid', 'geometry']].to_crs(4326).to_file(work / 'parcels_base.geojson', driver='GeoJSON')
+    roads[['sid', 'geometry']].to_crs(4326).to_file(work / 'roads_base.geojson', driver='GeoJSON')
     prot_out = prot.copy()
     prot_out['acres'] = (prot_out.area / 4046.8564224).round(1)
     prot_out = prot_out[prot_out.intersects(gpd.GeoSeries([box(*BBOX)], crs=4326).to_crs(METRIC).iloc[0].buffer(2000))]

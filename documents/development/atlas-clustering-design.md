@@ -177,10 +177,10 @@ guide_option: 8
 scenarios: [no_transfer, succession, transfer]
 
 eligibility:              # which parcels can join at all
-  require:
+  include:                # every check must pass
     - forest_cover_pct >= 50
     - existing_easement != true
-  exclude_if:
+  exclude:                # any match removes the parcel
     - ownership_class in [public]
     - willingness == declined   # internal and admin runs only; see 8.3
 
@@ -476,9 +476,9 @@ Mode B (seeded growth), Mode D (community detection), carbon, shared NTMP, commu
 
 ### 10.1 Prototype (scvfd, December 2026)
 
-A sprint to something visible, not the general system above. Branch `feature/land-clusters`. The aim is a map Scot and Tim can look at, so choices favor speed and simplicity over accuracy and reuse.
+A sprint to something visible, not the general system above. Branch `feature/land-clusters`; code and run steps in `scripts/land_clusters/` (README there). The aim is a map Scot and Tim can look at, so choices favor speed and simplicity over accuracy and reuse.
 
-**What it is not.** No lens YAML, no graph stored in the dataswale, no editable willingness layer, no public or internal outlets, no what-if UI. The lenses are two Python functions. The analysis is a one-off script in the style of `scripts/easement_986_236/`. Generalize only after it has shown something worth keeping.
+**What it is not.** No lens YAML, no graph stored in the dataswale, no editable willingness layer, no public or internal outlets, no what-if UI. The lenses are Python functions with their thresholds in plain dicts. The analysis is a one-off script in the style of `scripts/easement_986_236/`. Generalize only after it has shown something worth keeping.
 
 **Pilot area:** scvfd (Salmon Creek). It already has NHD `creeks`, `buildings`, `thp_boundaries` and `roads`, and the North Fork THP below Gilham Butte is the TA application's motivating story.
 
@@ -486,36 +486,45 @@ A sprint to something visible, not the general system above. Branch `feature/lan
 
 | Input | Source | Notes |
 |---|---|---|
-| `land_parcels` (new layer) | A second `local_humboldt_parcels` asset, `out_layer: land_parcels` | 612 assessor parcels meet the bbox. The existing `parcels` layer is left alone: it is mixed with Overture addresses and serves as scvfd's address source (#265). |
-| `canopy_cover` (new layer) | USFS Tree Canopy Cover, 30 m, clipped once to the bbox plus a buffer | Through the usual `s3_geotiff` → `tiff_to_cog` → `s3_upload` chain, `cog: true`. Useful on its own. |
-| `protected_areas` (new layer) | CPAD holdings, plus CCED if it is the same effort | Coarse is fine. Static file, public record. |
-| Creeks | Existing NHD `creeks` | Perennial (FCode) stands in for fish habitat. |
-| Interest | `scripts/land_clusters/interest_FAKE.csv`, keyed by `pid` | **Fabricated.** Written after a first GIS-only run, to make the demo interesting: a declined owner on a corridor choke point, interested owners behind a gap, keystones left unknown, parcels that don't matter either way. Filename and every row say it's fake. |
+| Parcels | `shared/humboldt_parcels.geojson`, 611 assessor parcels meeting the bbox (edge parcels kept whole) | The existing `parcels` layer is left alone: it is mixed with Overture addresses and serves as scvfd's address source (#265). |
+| `canopy_cover` (layer) | NLCD/USFS Tree Canopy Cover 2021, 30 m, clipped by the MRLC WCS | `s3_geotiff` → raster delta applied by hand (#187) → `tiff_to_cog`, `cog: true`. |
+| `protected_areas` (layer) | CPAD holdings + CCED easements (CNRA ArcGIS REST, bbox + ~2 km) | 166 polygons: Humboldt Redwoods SP, BLM, many Save the Redwoods League easements. A parcel more than half covered counts as already protected. |
+| Creeks | Existing NHD `creeks` | Perennial (FCode 46006, 55800) stands in for fish habitat. |
+| Roads | Existing `roads` (Humboldt County) | Endpoints snapped at 5 m. Any road reaching the atlas edge is an exit, as in the Evacuation Game. County roads = Local, Collector, Arterial; the rest (Private, Unclassified, blank) are not county-maintained. |
+| Interest | `scripts/land_clusters/interest_FAKE.csv`, keyed by `pid` | **Fabricated.** Written after a first GIS-only run, to make the demo interesting: a declined owner on a corridor bridge, a declined owner on a critical forest parcel, interested owners, owners whose interest changes nothing. Filename, every row and the map layer say it's fake. |
 
-**Parcel attributes:** `acres`, `canopy_pct` (zonal mean), `creek_frontage_m` (perennial), `building_count`, `adjoins_protected_m`, `thp_dist_m`, `interest`.
+**Parcel attributes:** `acres`, `canopy_pct` (zonal mean), `creek_frontage_m` (perennial), `building_count`, `adjoins_protected_m`, `thp_dist_m`, `protected`, `road` (access segment: the road nearest the largest building, else the parcel centre, within 400 m), `interest`.
 
-**Edges:** `shares_boundary` (shared length ≥ 20 m) and parcel→reach `fronts`. Reaches are NHD segments joined at shared endpoints.
+**Edges:** `shares_boundary` (shared length ≥ 20 m), parcel→reach `fronts`, reach→reach links, and the road graph (segments between junctions).
 
-**Two lenses (guide options):**
+**Eligibility** is two lists per lens: `include` checks that must all pass (`canopy_pct >= 50`) and `exclude` names any of which removes the parcel (`protected`, `declined`, `no_road`). The popup's `excluded_by` names the first check a parcel failed.
 
-- **Option 7, working-forest easement.** Eligible: `canopy_pct ≥ 50`, `acres ≥ 10`, not declined. Clusters are connected components of `shares_boundary` meeting a minimum parcel count and acreage (Mode A). Score: Importance (acres, frontage), Threat (THP proximity), Strategic (protected adjacency), Readiness (interest), each normalized to 0..1.
-- **Option 8, riparian corridor.** Mark reaches whose frontage is mostly held by eligible parcels. Clusters are maximal connected runs of such reaches, allowing short gaps (Mode C). Gaps are reported. A declined parcel can break a run.
+**Four lenses**, chosen so their clusters differ:
 
-**Keystones:** cut vertices of the cluster's subgraph, plus leave-one-out (removing the parcel makes the cluster fail its constraints or drops its score sharply).
+| Lens (layer) | Eligible | Clusters | Keystones |
+|---|---|---|---|
+| Working-forest easement, option 7 (`land_forest`) | canopy ≥ 50%, ≥ 10 acres | Components of `shares_boundary` (Mode A), ≥ 3 parcels and 150 acres. Components over 30 parcels split by Louvain (Mode D), since the forest is nearly continuous. | `critical` (cluster fails without it), `bridge` (cut vertex whose loss leaves the largest piece under 75% of the acres), `gap` (non-member touching two clusters) |
+| Riparian corridor, option 8 (`land_riparian`) | canopy ≥ 40%, ≥ 2 acres | Runs of reaches at least half held by eligible or protected land, bridged across gaps ≤ 400 m (Mode C); ≥ 3 parcels, ≥ 1.5 km | Leave-one-out: `critical`, `bridge` (longest piece under 75%); `gap` parcels on bridged reaches |
+| Prescribed burn / grazing (`land_burn`) | canopy ≤ 35%, ≥ 5 acres | As forest, ≥ 3 parcels and 40 acres; roughly the inverse of option 7 | As forest |
+| Shared egress / road association (`land_egress`) | has an access road (declined owners still count: interest doesn't move roads) | Dominator tree of the road graph rooted at a super-exit (Mode E). A parcel's cluster is the non-county segment nearest the exit that every route out of its road passes through: the entrance to a private road system. Its own segment counts only if it dead-ends. ≥ 3 parcels. | The entrance segment (`bottleneck`), drawn as a road |
 
-**Reasons:** one or two template sentences per cluster, from its totals.
+Scores are Importance, Threat, Strategic and Readiness, each 0..1, weighted per lens (forest and riparian 0.3/0.3/0.3/0.1; burn 0.35/0.35/0.2/0.1; egress 0.45/0.45/0/0.1). Threat is THP proximity for forest and riparian, buildings on the open land for burn, and road length behind the entrance plus canopy for egress. Each cluster and keystone has a one-line reason.
 
-**Output.** One `match` delta on `land_parcels` (source `land_clusters`) adds the attributes plus, for each option prefix `o7` and `o8`: `score`, `cluster`, `keystone`, `reason`, and precomputed `color` (categorical per cluster, gray if none) and `opacity` (from score). Re-run the script after any rebuild of `land_parcels`, since a rebuild assigns new `atlas_id`s.
+**View: `land_webmap`**, an admin webmap in scvfd at `scvfd/staging/outlets/land_webmap/`. Each lens is its own pair of layers, toggled in the Visibility panel so lenses can be compared:
+- **`{lens}`:** every parcel. Fill color = cluster (categorical); fill opacity = the cluster's score band, by rank within the lens (top third High 0.8, Medium 0.5, Low 0.22). Eligible non-members are faint gray, ineligible parcels transparent, already-protected parcels green. The popup shows cluster, band, scores, keystone, reason, interest and `excluded_by`.
+- **`{lens}_keystones`:** keystone outlines (parcel boundaries or road segments). Black for critical and bridge, magenta for gap, red for road bottlenecks. The popup gives the reason.
+- **`land_parcels`:** all shared attributes, outline only.
 
-**View: `land_webmap`**, an admin webmap in scvfd (basemap, canopy_cover, protected_areas, creeks, roads, land_parcels), seen at `scvfd/staging/outlets/land_webmap/`. A new `option_switcher` key on the webmap asset makes the page show an option dropdown. It repoints the parcel fill color, fill opacity and outline width to the chosen prefix: color = cluster, opacity = score, heavy outline = keystone. The popup shows score, reason and keystone status. Webmaps without the key are unchanged. On the cloud, "admin" means anyone with an scvfd login; acceptable for GIS facts and fake interest, not for real willingness data (#228).
+Forest starts on; the other lenses start hidden. The layers load from `scvfd/imports/` with `s3_geojson` and `bbox_filter: false`, so edge parcels stay. On the cloud, "admin" means anyone with an scvfd login; acceptable for GIS facts and fake interest, not for real willingness data (#228).
 
-**Tests** (`python/tests/test_land_clusters.py`, networkx only). A synthetic 8-parcel, 3-reach fixture checks that:
+**Tests** (`python/tests/test_land_clusters.py`, networkx only), on small hand-built graphs:
 - clusters contain only eligible parcels and meet their constraints
-- the gap parcel is a keystone
-- removing a non-keystone keeps its cluster
-- a declined parcel splits the corridor
+- `excluded_by` names the failing check
+- forest and riparian keystones: bridge, critical, gap; a non-keystone stays out
+- a declined parcel dissolves a forest cluster and breaks a corridor
+- egress: dominator chains, the cluster behind a private entrance, and a second way out dissolving it
+- burn takes open land only
 - the numbers in each reason match the totals
-- a webmap without `option_switcher` renders unchanged
 
 ### 10.2 Suggested stack
 
