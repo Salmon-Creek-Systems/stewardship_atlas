@@ -1,0 +1,16 @@
+pid,interest,note
+221011002,declined,FAKE: bridge parcel on the main Salmon Creek corridor; splits it
+211186001,unknown,FAKE: other main-corridor bridge; the obvious next conversation
+211185003,interested,FAKE: main corridor member
+211245001,interested,FAKE: main corridor member
+221031011,committed,FAKE: main corridor member
+211242005,committed,FAKE: working-forest bridge; anchors the top forest cluster
+211186005,interested,FAKE: top forest cluster member
+221021024,contacted,FAKE: top forest cluster member
+221091027,declined,FAKE: critical parcel of a small forest cluster; the cluster fails
+221101005,interested,FAKE: Grindstone Creek corridor (all three members are critical)
+221101015,contacted,FAKE: Grindstone Creek corridor
+212031006,contacted,FAKE: lower Salmon Creek corridor bridge
+212061007,interested,FAKE: lower Salmon Creek corridor member
+221011022,interested,FAKE: keen owner whose parcel is in no cluster; interest alone doesn't help
+221071036,declined,FAKE: declined owner who isn't in any cluster; makes no difference

@@ -22,7 +22,7 @@ The goal is to turn "it would be good if neighbors worked together" into a short
 
 ### 2.1 The land protection guide
 
-This work follows from a guide written for rural landowners in Humboldt and Mendocino counties: *Protecting Rural Land Beyond Your Ownership*. The guide's markdown source should sit beside this doc as the reference for each option. It covers 14 options on a spectrum from unrestricted sale to fee transfer to an agency, numbered as in the guide:
+This work follows from a guide written for rural landowners in Humboldt and Mendocino counties: *Protecting Rural Land Beyond Your Ownership*. The guide's markdown source lives in the `internal` repo at `documents/pursuits/landlegacy/land-protection-guide.md` (not yet committed there, 2026-12-04), beside the NCRP TA application draft (`ncrp_ta_application_landlegacy_draft.md`); it is the reference for each option. It covers 14 options on a spectrum from unrestricted sale to fee transfer to an agency, numbered as in the guide:
 
 | # | Option | Clusters with neighbors? |
 |---|---|---|
@@ -474,7 +474,50 @@ Scenario overrides, interactive reruns, cluster history.
 
 Mode B (seeded growth), Mode D (community detection), carbon, shared NTMP, community forest, acquisition and burn lenses. Tribal lens only with partners.
 
-### 10.1 Suggested stack
+### 10.1 Prototype (scvfd, December 2026)
+
+A sprint to something visible, not the general system above. Branch `feature/land-clusters`. The aim is a map Scot and Tim can look at, so choices favor speed and simplicity over accuracy and reuse.
+
+**What it is not.** No lens YAML, no graph stored in the dataswale, no editable willingness layer, no public or internal outlets, no what-if UI. The lenses are two Python functions. The analysis is a one-off script in the style of `scripts/easement_986_236/`. Generalize only after it has shown something worth keeping.
+
+**Pilot area:** scvfd (Salmon Creek). It already has NHD `creeks`, `buildings`, `thp_boundaries` and `roads`, and the North Fork THP below Gilham Butte is the TA application's motivating story.
+
+**Inputs:**
+
+| Input | Source | Notes |
+|---|---|---|
+| `land_parcels` (new layer) | A second `local_humboldt_parcels` asset, `out_layer: land_parcels` | 612 assessor parcels meet the bbox. The existing `parcels` layer is left alone: it is mixed with Overture addresses and serves as scvfd's address source (#265). |
+| `canopy_cover` (new layer) | USFS Tree Canopy Cover, 30 m, clipped once to the bbox plus a buffer | Through the usual `s3_geotiff` → `tiff_to_cog` → `s3_upload` chain, `cog: true`. Useful on its own. |
+| `protected_areas` (new layer) | CPAD holdings, plus CCED if it is the same effort | Coarse is fine. Static file, public record. |
+| Creeks | Existing NHD `creeks` | Perennial (FCode) stands in for fish habitat. |
+| Interest | `scripts/land_clusters/interest_FAKE.csv`, keyed by `pid` | **Fabricated.** Written after a first GIS-only run, to make the demo interesting: a declined owner on a corridor choke point, interested owners behind a gap, keystones left unknown, parcels that don't matter either way. Filename and every row say it's fake. |
+
+**Parcel attributes:** `acres`, `canopy_pct` (zonal mean), `creek_frontage_m` (perennial), `building_count`, `adjoins_protected_m`, `thp_dist_m`, `interest`.
+
+**Edges:** `shares_boundary` (shared length ≥ 20 m) and parcel→reach `fronts`. Reaches are NHD segments joined at shared endpoints.
+
+**Two lenses (guide options):**
+
+- **Option 7, working-forest easement.** Eligible: `canopy_pct ≥ 50`, `acres ≥ 10`, not declined. Clusters are connected components of `shares_boundary` meeting a minimum parcel count and acreage (Mode A). Score: Importance (acres, frontage), Threat (THP proximity), Strategic (protected adjacency), Readiness (interest), each normalized to 0..1.
+- **Option 8, riparian corridor.** Mark reaches whose frontage is mostly held by eligible parcels. Clusters are maximal connected runs of such reaches, allowing short gaps (Mode C). Gaps are reported. A declined parcel can break a run.
+
+**Keystones:** cut vertices of the cluster's subgraph, plus leave-one-out (removing the parcel makes the cluster fail its constraints or drops its score sharply).
+
+**Reasons:** one or two template sentences per cluster, from its totals.
+
+**Output.** One `match` delta on `land_parcels` (source `land_clusters`) adds the attributes plus, for each option prefix `o7` and `o8`: `score`, `cluster`, `keystone`, `reason`, and precomputed `color` (categorical per cluster, gray if none) and `opacity` (from score). Re-run the script after any rebuild of `land_parcels`, since a rebuild assigns new `atlas_id`s.
+
+**View: `land_webmap`**, an admin webmap in scvfd (basemap, canopy_cover, protected_areas, creeks, roads, land_parcels), seen at `scvfd/staging/outlets/land_webmap/`. A new `option_switcher` key on the webmap asset makes the page show an option dropdown. It repoints the parcel fill color, fill opacity and outline width to the chosen prefix: color = cluster, opacity = score, heavy outline = keystone. The popup shows score, reason and keystone status. Webmaps without the key are unchanged. On the cloud, "admin" means anyone with an scvfd login; acceptable for GIS facts and fake interest, not for real willingness data (#228).
+
+**Tests** (`python/tests/test_land_clusters.py`, networkx only). A synthetic 8-parcel, 3-reach fixture checks that:
+- clusters contain only eligible parcels and meet their constraints
+- the gap parcel is a keystone
+- removing a non-keystone keeps its cluster
+- a declined parcel splits the corridor
+- the numbers in each reason match the totals
+- a webmap without `option_switcher` renders unchanged
+
+### 10.2 Suggested stack
 
 Python with GeoPandas and Shapely for geometry; NetworkX for graphs (dominators, articulation points, components); optionally igraph and `leidenalg` for community detection; PyYAML for lens specs. Fit to Atlas conventions where they differ.
 

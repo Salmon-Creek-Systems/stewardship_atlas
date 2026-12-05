@@ -228,6 +228,34 @@ class TestS3GeojsonAlterations(unittest.TestCase):
         self.assertEqual(features[0]['properties']['name'], '')
 
 
+class TestS3GeojsonBboxFilter(unittest.TestCase):
+    """s3_geojson drops features centred outside the bbox unless
+    `bbox_filter: false`."""
+
+    def _run(self, inlet_config):
+        outside = {'type': 'Polygon', 'coordinates': [[[-72.9, 41.1], [-72.8, 41.1], [-72.8, 41.2], [-72.9, 41.1]]]}
+        inside = {'type': 'Point', 'coordinates': [-73.2, 41.2]}
+        fc = {'type': 'FeatureCollection', 'features': [
+            {'type': 'Feature', 'geometry': outside, 'properties': {'n': 'out'}},
+            {'type': 'Feature', 'geometry': inside, 'properties': {'n': 'in'}}]}
+        config = {'dataswale': {'bbox': {'west': -73.5, 'south': 41.0, 'east': -73.0, 'north': 41.5}},
+                  'assets': {'imp': {'config': {'s3_bucket': 'b', 's3_key': 'k', **inlet_config}}}}
+        fake_s3 = MagicMock()
+        fake_s3.download_file.side_effect = lambda bucket, key, path: Path(path).write_text(json.dumps(fc))
+        fake_boto3 = MagicMock()
+        fake_boto3.client.return_value = fake_s3
+        queue = MagicMock()
+        with patch.dict(sys.modules, {'boto3': fake_boto3}):
+            s3_geojson(config, 'imp', delta_queue=queue)
+        return [f['properties']['n'] for f in queue.add_deltas_from_features.call_args[0][2]['features']]
+
+    def test_default_filters(self):
+        self.assertEqual(self._run({}), ['in'])
+
+    def test_bbox_filter_false_keeps_all(self):
+        self.assertEqual(self._run({'bbox_filter': False}), ['out', 'in'])
+
+
 class TestGazetteerGrid(unittest.TestCase):
     """Tests for gazetteer_grid() — projected-space grid generation."""
 

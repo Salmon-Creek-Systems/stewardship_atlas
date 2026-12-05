@@ -267,6 +267,9 @@ def s3_geojson(config=None, name=None, delta_queue=DELTA_QUEUE):
     - null geometry: included unconditionally (tabular layers)
     - Point: bbox-filter on the coordinate
     - Polygon / MultiPolygon / other: bbox-filter on the centroid
+    `bbox_filter: false` keeps every feature, for a file already cut to the
+    area on purpose (land_clusters keeps parcels and protected land that
+    cross the atlas edge).
     """
     import boto3, json, tempfile
 
@@ -301,7 +304,9 @@ def s3_geojson(config=None, name=None, delta_queue=DELTA_QUEUE):
         geom_type = geom.get('type', '')
         coords = geom.get('coordinates', [])
 
-        if geom_type == 'Point':
+        if not inlet_config.get('bbox_filter', True):
+            pass
+        elif geom_type == 'Point':
             lon, lat = coords[0], coords[1]
             if not _in_bbox(lon, lat):
                 continue

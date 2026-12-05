@@ -590,7 +590,7 @@ def webmap_json(config, name, sprite_json=None, edit_layer=None):
     return {"map_config": map_config, "dynamic_layers": dynamic_layers, "legend_targets": legend_targets,
             "cog_sources": cog_sources, "cog_layers": cog_layers}
 
-def generate_map_page(config, title, map_config_data, output_path, sprite_json=None, page_url=None, default_view='', show_user_location=False, regions_panel=''):
+def generate_map_page(config, title, map_config_data, output_path, sprite_json=None, page_url=None, default_view='', show_user_location=False, regions_panel='', option_switcher=None):
     """Generate the complete HTML page for viewing a map"""
     # Read template files
     source_root = versioning.atlas_path(config, version='app') 
@@ -692,6 +692,7 @@ void await map.loadImage('{im_uri}',
             lidar_basemap_option=lidar_basemap_option,
             default_view=json.dumps(default_view or ""),
             show_user_location=json.dumps(bool(show_user_location)),
+            option_switcher=json.dumps(option_switcher or None),
             regions_panel=regions_panel,
             qr_code=qr_code_html)
 
@@ -912,6 +913,7 @@ def outlet_webmap(config, name):
     html_path = generate_map_page(config, map_style.atlas_display_name(config), map_config, output_path, sprite_json,
                                   page_url=page_url, default_view=default_view,
                                   show_user_location=show_user_location,
+                                  option_switcher=config['assets'][name].get('option_switcher'),
                                   regions_panel=map_style.regions_panel_html(regions_features, config.get('base_url', '')))
   
     return output_path

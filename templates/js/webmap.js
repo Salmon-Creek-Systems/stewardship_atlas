@@ -284,6 +284,9 @@ map.on('load', async () => {
         }
     }
 
+    // Option switcher: added before the legend so its outline layer is grouped with its layer
+    setupOptionSwitcher();
+
     // Add legend after all layers exist (including dynamically-added COG layers)
     const legendControl = new MaplibreLegendControl.MaplibreLegendControl(LEGEND_TARGETS, {reverseOrder: false, title: 'Visibility'});
     map.addControl(legendControl, 'bottom-left');
@@ -459,7 +462,7 @@ map.on('load', async () => {
 
     function showAttributesPopup(lngLat, feature) {
         const meta = feature.layer.metadata || {};
-        const cols = meta.editable_columns || [];
+        const cols = optionColumns(feature.layer.source, meta.editable_columns || []);
         const props = feature.properties;
 
         const rawUrl = props.image_url || props.URL || '';
@@ -771,3 +774,69 @@ map.on('load', async () => {
     map.once('idle', () => { window.atlasMapReady = true; });
     map.triggerRepaint(); // guarantees an idle follows even if nothing else changes
 });
+
+// ---------------------------------------------------------------------------
+// Option switcher (webmap asset key `option_switcher`, land_clusters prototype).
+// One layer carries a set of properties per option, named {prefix}_color,
+// {prefix}_opacity, {prefix}_line_color, {prefix}_line_width; a dropdown picks
+// which prefix the fill and an added outline layer paint from.
+// ---------------------------------------------------------------------------
+let currentOptionPrefix = null;
+
+function setupOptionSwitcher() {
+    if (typeof OPTION_SWITCHER === 'undefined' || !OPTION_SWITCHER) return;
+    const sw = OPTION_SWITCHER;
+    const fillId = `${sw.layer}-layer`;
+    const lineId = `${sw.layer}-option-outline`;
+    if (!map.getLayer(fillId)) return;
+
+    map.addLayer({
+        id: lineId, type: 'line', source: sw.layer,
+        layout: {visibility: map.getLayoutProperty(fillId, 'visibility') || 'visible'},
+        paint: {'line-color': '#555555', 'line-width': 0.5},
+        metadata: {group: sw.layer, legend: {hidden: true}},
+    });
+
+    const panel = document.createElement('div');
+    panel.className = 'control-panel option-switcher-panel';
+    const label = document.createElement('label');
+    label.htmlFor = 'option-switcher-select';
+    label.textContent = sw.label || 'Option';
+    const select = document.createElement('select');
+    select.id = 'option-switcher-select';
+    select.className = 'input-field';
+    sw.options.forEach(o => {
+        const opt = document.createElement('option');
+        opt.value = o.prefix;
+        opt.textContent = o.label;
+        select.appendChild(opt);
+    });
+    panel.appendChild(label);
+    panel.appendChild(select);
+    if (sw.note) {
+        const note = document.createElement('div');
+        note.className = 'sharing-hint';
+        note.textContent = sw.note;
+        panel.appendChild(note);
+    }
+    const navBody = document.getElementById('nav-body');
+    navBody.insertBefore(panel, navBody.querySelector('.sharing-panel'));
+
+    function apply(prefix) {
+        currentOptionPrefix = prefix;
+        map.setPaintProperty(fillId, 'fill-color', ['get', `${prefix}_color`]);
+        map.setPaintProperty(fillId, 'fill-opacity', ['get', `${prefix}_opacity`]);
+        map.setPaintProperty(lineId, 'line-color', ['get', `${prefix}_line_color`]);
+        map.setPaintProperty(lineId, 'line-width', ['get', `${prefix}_line_width`]);
+    }
+    select.addEventListener('change', () => apply(select.value));
+    apply(sw.options[0].prefix);
+}
+
+// Popup columns for a switched layer: shared columns plus the current option's.
+function optionColumns(source, cols) {
+    if (typeof OPTION_SWITCHER === 'undefined' || !OPTION_SWITCHER ||
+        OPTION_SWITCHER.layer !== source || !currentOptionPrefix) return cols;
+    const prefixes = OPTION_SWITCHER.options.map(o => `${o.prefix}_`);
+    return cols.filter(c => !prefixes.some(p => c.startsWith(p)) || c.startsWith(`${currentOptionPrefix}_`));
+}

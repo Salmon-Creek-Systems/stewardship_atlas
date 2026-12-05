@@ -1,0 +1,183 @@
+"""scripts/land_clusters: the two prototype lenses on small hand-built graphs.
+
+Needs networkx (not in every local env), so it skips without it.
+"""
+import os
+import sys
+import unittest
+
+try:
+    import networkx  # noqa: F401
+except ImportError:      # pragma: no cover
+    networkx = None
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'land_clusters'))
+
+
+def parcel(acres, canopy=70, frontage=0, adjoins=0, protected=None, thp=10000):
+    return {'acres': acres, 'canopy_pct': canopy, 'building_count': 0,
+            'creek_frontage_m': frontage, 'thp_dist_m': thp,
+            'adjoins_protected_m': adjoins, 'adjoins_protected': ['BLM'] if adjoins else [],
+            'protected': protected}
+
+
+def forest_graph():
+    """   P1 - P2 - P3 - P4         Q1 - Q2 - Q3
+               |
+               P5
+    X (low canopy) touches P1 and Q1; Y is already protected and touches P4."""
+    P = {'P1': parcel(100), 'P2': parcel(100), 'P3': parcel(60), 'P4': parcel(10),
+         'P5': parcel(100), 'Q1': parcel(55), 'Q2': parcel(55), 'Q3': parcel(55),
+         'X': parcel(40, canopy=20),
+         'Y': parcel(200, protected={'protection': 'fee', 'name': 'BLM', 'holder': 'BLM'})}
+    edges = [('P1', 'P2'), ('P2', 'P3'), ('P3', 'P4'), ('P2', 'P5'),
+             ('Q1', 'Q2'), ('Q2', 'Q3'), ('X', 'P1'), ('X', 'Q1'), ('Y', 'P4')]
+    return {'parcels': P, 'parcel_edges': [[a, b, 100] for a, b in edges],
+            'fronts': [], 'reaches': {}, 'reach_edges': []}
+
+
+def creek_graph():
+    """Reaches r1 (1000 m) - r2 (300 m) - r3 (1000 m).
+    r1: A 600, B 400.  r2: G 300 (low canopy, so a gap).  r3: C 400, D 300, E 300."""
+    P = {k: parcel(20) for k in 'ABCDE'}
+    P['G'] = parcel(20, canopy=10)
+    fronts = [['A', 'r1', 600], ['B', 'r1', 400], ['G', 'r2', 300],
+              ['C', 'r3', 400], ['D', 'r3', 300], ['E', 'r3', 300]]
+    for pid, _, m in fronts:
+        P[pid]['creek_frontage_m'] = m
+    return {'parcels': P, 'parcel_edges': [], 'fronts': fronts,
+            'reaches': {'r1': {'length_m': 1000, 'name': 'Salmon Creek'},
+                        'r2': {'length_m': 300, 'name': 'Salmon Creek'},
+                        'r3': {'length_m': 1000, 'name': 'Salmon Creek'}},
+            'reach_edges': [['r1', 'r2'], ['r2', 'r3']]}
+
+
+def bridge_creek_graph():
+    """r1 (A) - r2 (M) - r3 (C), each 1000 m and held by one parcel."""
+    P = {k: parcel(20, frontage=1000) for k in 'AMC'}
+    return {'parcels': P, 'parcel_edges': [],
+            'fronts': [['A', 'r1', 1000], ['M', 'r2', 1000], ['C', 'r3', 1000]],
+            'reaches': {r: {'length_m': 1000, 'name': None} for r in ('r1', 'r2', 'r3')},
+            'reach_edges': [['r1', 'r2'], ['r2', 'r3']]}
+
+
+@unittest.skipIf(networkx is None, 'networkx not installed')
+class TestWorkingForest(unittest.TestCase):
+    def setUp(self):
+        import lenses
+        self.lenses = lenses
+        self.graph = forest_graph()
+        self.out = lenses.working_forest(self.graph)
+
+    def clusters_by_member(self):
+        return {frozenset(c['members']): c for c in self.out['clusters']}
+
+    def test_clusters_are_eligible_and_meet_constraints(self):
+        P = self.graph['parcels']
+        for c in self.out['clusters']:
+            for p in c['members']:
+                self.assertTrue(self.lenses.o7_eligible(p, P, {}))
+            self.assertTrue(self.lenses.o7_meets(set(c['members']), P))
+        self.assertEqual(set(self.clusters_by_member()),
+                         {frozenset({'P1', 'P2', 'P3', 'P4', 'P5'}), frozenset({'Q1', 'Q2', 'Q3'})})
+
+    def test_keystones(self):
+        ks = {p: r['keystone'] for p, r in self.out['parcels'].items() if r['keystone']}
+        # P2 splits its cluster into small pieces; P3 only cuts off 10 acres.
+        self.assertEqual(ks['P2'], 'bridge')
+        self.assertNotIn('P3', ks)
+        self.assertNotIn('P1', ks)
+        # Any Q leaves 110 acres, under the 150-acre minimum.
+        for q in ('Q1', 'Q2', 'Q3'):
+            self.assertEqual(ks[q], 'critical')
+        # X is not eligible but touches both clusters.
+        self.assertEqual(ks['X'], 'gap')
+        self.assertNotIn('Y', ks)
+
+    def test_declined_critical_parcel_dissolves_its_cluster(self):
+        out = self.lenses.working_forest(self.graph, {'Q2': 'declined'})
+        members = [set(c['members']) for c in out['clusters']]
+        self.assertNotIn({'Q1', 'Q3'}, members)
+        self.assertFalse(any('Q1' in m for m in members))
+
+    def test_reason_numbers_match_totals(self):
+        for c in self.out['clusters']:
+            acres = sum(self.graph['parcels'][p]['acres'] for p in c['members'])
+            self.assertIn(f"{len(c['members'])} forested parcels, {round(acres):,} acres", c['reason'])
+
+    def test_interest_raises_readiness(self):
+        out = self.lenses.working_forest(self.graph, {'Q1': 'committed'})
+        q = [c for c in out['clusters'] if 'Q1' in c['members']][0]
+        base = [c for c in self.out['clusters'] if 'Q1' in c['members']][0]
+        self.assertGreater(q['score'], base['score'])
+
+
+@unittest.skipIf(networkx is None, 'networkx not installed')
+class TestRiparianCorridor(unittest.TestCase):
+    def setUp(self):
+        import lenses
+        self.lenses = lenses
+        self.graph = creek_graph()
+        self.out = lenses.riparian_corridor(self.graph)
+
+    def test_one_corridor_across_the_short_gap(self):
+        self.assertEqual(len(self.out['clusters']), 1)
+        c = self.out['clusters'][0]
+        self.assertEqual(c['members'], ['A', 'B', 'C', 'D', 'E'])
+        self.assertEqual(c['gap_reaches'], ['r2'])
+        self.assertEqual(c['gaps'], ['G'])
+        self.assertEqual(c['corridor_m'], 2000)
+
+    def test_keystones(self):
+        ks = {p: r['keystone'] for p, r in self.out['parcels'].items() if r['keystone']}
+        # Without A, r1 drops to 40% coverage and 1000 m isn't enough on its own.
+        self.assertEqual(ks.get('A'), 'critical')
+        self.assertEqual(ks.get('G'), 'gap')
+        # r3 stays 70% covered without E.
+        self.assertNotIn('E', ks)
+
+    def test_declined_parcel_breaks_the_corridor(self):
+        params = dict(self.lenses.O8, min_corridor_m=900)
+        before = self.lenses.riparian_corridor(self.graph, {}, params)
+        after = self.lenses.riparian_corridor(self.graph, {'A': 'declined'}, params)
+        self.assertIn('r1', before['clusters'][0]['reaches'])
+        self.assertEqual([c['reaches'] for c in after['clusters']], [['r3']])
+        self.assertFalse(after['parcels']['A']['eligible'])
+
+    def test_bridge(self):
+        params = dict(self.lenses.O8, min_parcels=1, min_corridor_m=900)
+        out = self.lenses.riparian_corridor(bridge_creek_graph(), {}, params)
+        self.assertEqual(out['parcels']['M']['keystone'], 'bridge')
+
+    def test_reason_numbers_match_totals(self):
+        c = self.out['clusters'][0]
+        self.assertIn(f"5 parcels hold {self.lenses.miles(2000)} mi of Salmon Creek", c['reason'])
+        self.assertIn('1 gap parcel (300 m uncovered)', c['reason'])
+
+
+class TestOptionSwitcherTemplate(unittest.TestCase):
+    """map.html carries OPTION_SWITCHER; a webmap without the key gets null,
+    which webmap.js treats as "no switcher"."""
+    ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'templates')
+
+    def render(self, **values):
+        import string
+        with open(os.path.join(self.ROOT, 'map.html')) as f:
+            template = f.read()
+        fields = {name for _, name, _, _ in string.Formatter().parse(template) if name}
+        self.assertIn('option_switcher', fields)
+        return template.format(**({name: '' for name in fields} | values))
+
+    def test_absent_renders_null(self):
+        import json
+        html = self.render(option_switcher=json.dumps(None))
+        self.assertIn('const OPTION_SWITCHER = null;', html)
+
+    def test_webmap_js_guards_on_null(self):
+        with open(os.path.join(self.ROOT, 'js', 'webmap.js')) as f:
+            js = f.read()
+        self.assertIn("if (typeof OPTION_SWITCHER === 'undefined' || !OPTION_SWITCHER) return;", js)
+
+
+if __name__ == '__main__':
+    unittest.main()
