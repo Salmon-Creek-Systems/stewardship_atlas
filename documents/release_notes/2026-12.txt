@@ -1,0 +1,171 @@
+Subject: Stewardship Atlas — Winter 2026 updates
+
+Hi Stewardship Atlas fan and/or user!
+
+The big news this time is mostly invisible: the whole platform has moved to
+a new home in the cloud. Your atlas works the way it did, at the same
+addresses, but it's sturdier and cheaper to run, and it's ready for more
+atlases. There are a few new things you can see, too!
+
+As always, besides your own Atlas(es), you can visit https://fireatlas.org to learn
+more about the platform, and see example "tours" of existing Atlases at:
+https://salmoncreeksystems.com/tours/
+
+
+SIGNING IN
+
+Editing and the member-only parts of an atlas now ask you to sign in, and
+the old shared passwords are gone. Most people sign in with their Google
+account. There's a Log in / Log out link on the console. If you can't get
+in, or a colleague needs access, just reply to this email and we'll add
+them.
+
+Everything public works without signing in, as before. One change: links
+and QR codes that point at an atlas's working copy (addresses with
+"/staging/" in them) now ask you to sign in, because that's unpublished
+work in progress. Links to the published atlas work for everyone.
+
+
+3D VIEW: FLY A ROUTE
+
+The 3D view can now fly the camera along a route, such as an evacuation
+road or a haul route, so you can see the terrain the way you'd drive it.
+Pick a line under "Animate Camera" and press play. The route is smoothed so
+the ride isn't jerky, and the camera rises over steep ground instead of
+diving into the hillside. The 3D view also got the same tidy panels as the
+web map. If there's a route in your atlas you'd like to fly, tell us.
+
+
+MAPS YOU CAN PUT ON YOUR OWN WEBSITE
+
+The web map and 3D view now have an "embed" mode: just the map, no panels,
+sized to fit a box on a web page. It's what makes the little live maps on
+the tour pages work. If you'd like a live map of your area on your own
+website or newsletter, send us the view you want and we'll give you the
+snippet to paste in.
+
+
+SLIDES FROM A TOUR
+
+Giving a talk? We can now turn an atlas tour into a slide deck: one slide
+per map view, with the tour text as speaker notes. You get it as a web
+page and as a Google Slides deck you can edit. Ask us if you'd like one
+for your atlas.
+
+
+A LOCAL WILDFIRE BOARD GAME
+
+UC Davis's Wildfire Resilience game is a tabletop game about evacuating a
+community: one player is the Fire, the others are neighbors trying to get
+their households out. We can now make the local pieces from your atlas: a
+printable 36 × 24 inch board of your own roads, and a deck of local chance
+cards.
+
+The more useful part is what comes first: a readiness check. A playable
+board needs ways out, safe places to go, somewhere a helicopter can land,
+named places and named roads. Those are the same things a community needs
+to have worked out before a real fire, so the check shows what your atlas
+(and maybe your community) is still missing, such as a neighborhood with
+only one road out. If you'd like a game kit for your area, let us know.
+
+
+TURNING PAPER MAPS INTO LAYERS
+
+We can now trace the colored outlines off a scanned or PDF map, such as a
+timber harvest plan map, and turn them into a layer on your atlas. If
+you've got a paper or PDF map with areas you'd like on the web map, send it
+over.
+
+
+SMALLER FIXES
+
+  - In the web editor, turning a layer off in the legend now hides its
+    lines, not just their labels.
+  - Links on each feature (the "view on map" links in pop-ups and the
+    runbook index) now go to the published map, so they work for everyone.
+
+
+As always, reply to this email with any questions, or if anything looks off.
+
+
+------------------------------------------------------------------------
+NOT FOR SENDING — notes for Scot (delete before sending)
+------------------------------------------------------------------------
+
+Skipped as internal or not ready: the cloud cutover details (S3,
+CloudFront, Lambda jobs, Fargate render worker), usage reports, delta
+provenance, the Overlook progress page (kennedy spike only), land-protection
+clusters (scvfd prototype, fake interest data), the easement/haul-route
+analysis (one atlas, admin-only), federation v2 (design only), and the
+atlases dropped from the active list.
+
+Check before sending:
+  - Signing in: I wrote "most people sign in with Google". The pool has
+    Google sign-in and password accounts; adjust if customers use something
+    else.
+  - The tours link to staging/ pages (CLAUDE.md says tour links point at
+    staging deliberately). Since staging is now login-only, the tour maps may
+    show a login page to the public. Worth checking before pointing people
+    at the tours again.
+  - "Same addresses": fireatlas.org moved to CloudFront 2026-12-02. Old
+    fireatlas.org:9000 API links are gone, but nothing customer-facing
+    should use them.
+  - Kennedy's runbook rendered 0 pages after cutover (#242, bbox regions).
+    If Kennedy reads this, they may notice.
+  - Feature links: published-map links came in 88bb8be; each atlas picks
+    them up on its next layer refresh.
+
+Held from the October email (cut then, queued for later). Paste any back
+in above if you want them now:
+
+BETTER-LOOKING RUNBOOK PDFS
+
+Printed runbooks look more consistent: roads and creeks keep the same line
+thickness whatever the page scale, map labels get a white outline so they
+stay readable over busy backgrounds, and each region prints exactly as drawn.
+You can also download the whole runbook as a single combined PDF.
+
+NEW ATLASES: UPLOAD A BOUNDARY, AND A "FIELD TRIP" STARTER KIT
+
+At https://fireatlas.org/create you can now upload a GeoJSON boundary (a
+parcel, a preserve, a watershed) instead of drawing a box. There's also a
+new Field Trip starter kit for event and outing atlases. It comes with
+roads and creeks tuned for zooming in and out, recent threatened-species
+sightings from iNaturalist, and email-in photos so participants can add
+pictures from the day.
+
+NEW KINDS OF MAP DATA
+
+These are new data we can now add to an atlas. Let us know if you'd like
+any of them in yours:
+
+  - Hexagon summaries: the area divided into a honeycomb, with each cell
+    shaded by a count or measurement, such as building density,
+    threatened-species sightings, or tree canopy height from lidar. It's an
+    easy way to see patterns across a whole landscape.
+  - Lidar canopy height and past burn severity (from the national MTBS fire
+    records). These are useful side by side for seeing how past fires
+    changed the forest.
+  - Lidar-based hillshade basemaps, shared between neighboring atlases so
+    they line up seamlessly.
+  - For the technically inclined: ready-made analysis notebooks that ship
+    with your atlas, for digging into the data yourself.
+    [Note: Jupyter reads the box's old staging since cutover, so the
+    notebooks don't see current data. Drop this bullet for now.]
+
+CONNECTING OVERLAPPING ATLASES
+
+Last time we said this was coming soon, and it's here: atlases that overlap
+can now share layers with each other. Sharing is opt-in and owner-controlled
+— you choose exactly which layers your atlas offers, and nothing else leaves
+it. It isn't self-service yet, so if you think it would be useful — a
+neighboring department, a landowner who wants to share water access with
+their fire department — get in touch and we'll set it up.
+
+AN OLDIE BUT A GOODIE: EDIT IN GOOGLE SHEETS
+
+This one has been around for a while but never made it into one of these
+emails. Any layer can be exported to a Google Sheet, edited there — fix a
+column of names, fill in missing details, share it with a colleague — and
+imported straight back into the atlas. It's the fastest way to make lots of
+changes at once. Find it under "Spreadsheets" on each layer in the console.
