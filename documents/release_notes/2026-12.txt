@@ -36,37 +36,20 @@ diving into the hillside. The 3D view also got the same tidy panels as the
 web map. If there's a route in your atlas you'd like to fly, tell us.
 
 
-MAPS YOU CAN PUT ON YOUR OWN WEBSITE
+TOURS: LIVE MAPS, AND SLIDES
 
-The web map and 3D view now have an "embed" mode: just the map, no panels,
-sized to fit a box on a web page. It's what makes the little live maps on
-the tour pages work. If you'd like a live map of your area on your own
-website or newsletter, send us the view you want and we'll give you the
-snippet to paste in.
+Last time we introduced Tours, short walkthroughs of an atlas with links to
+preset map views (https://salmoncreeksystems.com/tours/). Two additions:
 
+  - Each view in a tour is now a small live map right on the page, which
+    you can pan and zoom without leaving the tour. The same trick works on
+    your own website or newsletter: send us the view you want and we'll
+    give you a snippet to paste in.
+  - Giving a talk? We can turn a tour into a slide deck: one slide per map
+    view, with the tour text as speaker notes. You get it as a web page and
+    as a Google Slides deck you can edit.
 
-SLIDES FROM A TOUR
-
-Giving a talk? We can now turn an atlas tour into a slide deck: one slide
-per map view, with the tour text as speaker notes. You get it as a web
-page and as a Google Slides deck you can edit. Ask us if you'd like one
-for your atlas.
-
-
-A LOCAL WILDFIRE BOARD GAME
-
-UC Davis's Wildfire Resilience game is a tabletop game about evacuating a
-community: one player is the Fire, the others are neighbors trying to get
-their households out. We can now make the local pieces from your atlas: a
-printable 36 × 24 inch board of your own roads, and a deck of local chance
-cards.
-
-The more useful part is what comes first: a readiness check. A playable
-board needs ways out, safe places to go, somewhere a helicopter can land,
-named places and named roads. Those are the same things a community needs
-to have worked out before a real fire, so the check shows what your atlas
-(and maybe your community) is still missing, such as a neighborhood with
-only one road out. If you'd like a game kit for your area, let us know.
+If you'd like a tour, an embedded map or a deck for your atlas, just ask.
 
 
 TURNING PAPER MAPS INTO LAYERS
@@ -77,12 +60,15 @@ you've got a paper or PDF map with areas you'd like on the web map, send it
 over.
 
 
-SMALLER FIXES
+SMALLER IMPROVEMENTS
 
-  - In the web editor, turning a layer off in the legend now hides its
-    lines, not just their labels.
+  - Older versions stay available: each time an atlas is published, that
+    version is kept at its own address, so you can go back and look at the
+    data as it was on an earlier date.
   - Links on each feature (the "view on map" links in pop-ups and the
     runbook index) now go to the published map, so they work for everyone.
+  - In the web editor, turning a layer off in the legend now hides its
+    lines, not just their labels.
 
 
 As always, reply to this email with any questions, or if anything looks off.
@@ -92,7 +78,8 @@ As always, reply to this email with any questions, or if anything looks off.
 NOT FOR SENDING — notes for Scot (delete before sending)
 ------------------------------------------------------------------------
 
-Skipped as internal or not ready: the cloud cutover details (S3,
+Skipped as internal or not ready: the board game (dropped for now; held
+text is in git history, 74c406f), the cloud cutover details (S3,
 CloudFront, Lambda jobs, Fargate render worker), usage reports, delta
 provenance, the Overlook progress page (kennedy spike only), land-protection
 clusters (scvfd prototype, fake interest data), the easement/haul-route
