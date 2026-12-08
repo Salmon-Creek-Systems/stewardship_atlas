@@ -57,6 +57,20 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16p
 .columns { display: grid; gap: 16px; grid-template-columns: 1fr; }
 @media (min-width: 860px) { .columns { grid-template-columns: 1fr 1fr; } }
 
+.preview-map {
+  position: relative; height: 420px; border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden; background: var(--surface);
+}
+.preview-map[hidden] { display: none; }
+.preview-map iframe { width: 100%; height: 100%; border: 0; display: block; }
+.preview-map-open {
+  position: absolute; top: 10px; right: 10px; padding: 8px 14px;
+  background: var(--bg); color: var(--blue); border: 1px solid var(--blue);
+  border-radius: var(--radius); text-decoration: none; font-weight: 500;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+}
+@media (max-width: 600px) { .preview-map { height: 300px; } }
+
 .tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .tile {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);

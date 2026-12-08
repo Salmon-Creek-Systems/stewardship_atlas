@@ -194,6 +194,35 @@ class TestProducts(OverlookFixture):
         self.assertEqual(rows['webmap']['status'], 'current')
 
 
+class TestPreviewMap(OverlookFixture):
+    def settings(self, **kw):
+        return dict(overlook.DEFAULTS, **kw)
+
+    def test_default_view(self):
+        p = overlook.preview_map(self.config, self.settings())
+        self.assertEqual(p, {'href': '../webmap/', 'embed_src': '../webmap/?embed=1'})
+
+    def test_pasted_tour_link_keeps_view_and_stays_relative(self):
+        url = ('https://fireatlas.org/kennedy/staging/outlets/webmap/'
+               '?lat=40.05&lng=-123.95&zoom=14&l=hydrants,roads&embed=1&chrome=0#x')
+        p = overlook.preview_map(self.config, self.settings(map_view=url))
+        self.assertEqual(p['href'], '../webmap/?lat=40.05&lng=-123.95&zoom=14&l=hydrants%2Croads')
+        self.assertEqual(p['embed_src'], p['href'] + '&embed=1')
+        self.assertNotIn('staging', p['embed_src'])
+
+    def test_query_only(self):
+        p = overlook.preview_map(self.config, self.settings(map_view='?s=abc'))
+        self.assertEqual(p['embed_src'], '../webmap/?s=abc&embed=1')
+
+    def test_never_frames_a_protected_or_unpublished_map(self):
+        for name in ('admin_map', 'unpublished', 'nope', '../admin'):
+            self.assertIsNone(overlook.preview_map(self.config, self.settings(map_outlet=name)), name)
+
+    def test_setting_read_from_asset(self):
+        self.config['assets']['overlook']['map_view'] = '?zoom=12'
+        self.assertEqual(overlook.outlet_settings(self.config, 'overlook')['map_view'], '?zoom=12')
+
+
 class TestGeometry(unittest.TestCase):
     def test_area_of_a_square_km(self):
         # ~1 km square near the equator ≈ 247 acres.

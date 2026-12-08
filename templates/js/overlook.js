@@ -89,6 +89,16 @@ function renderMasthead(s) {
   if (/\/staging\//.test(window.location.pathname)) document.getElementById('preview-banner').hidden = false;
 }
 
+// A live, controls-free copy of the public webmap (its ?embed=1 mode): pan and zoom
+// in place; the button opens the full map at the same view.
+function renderPreviewMap(s) {
+  const p = s.preview_map;
+  if (!p) return;
+  document.getElementById('preview-map').src = p.embed_src;
+  document.getElementById('preview-map-link').href = p.href;
+  document.getElementById('preview-map-section').hidden = false;
+}
+
 function renderTiles(s) {
   const box = document.getElementById('headlines');
   (s.headlines || []).forEach((t) => {
@@ -253,6 +263,7 @@ function renderInvolved(s) {
 function initializeOverlook(s) {
   const colors = colorFor(s.changes.map((g) => g.layer));
   renderMasthead(s);
+  renderPreviewMap(s);
   renderTiles(s);
   renderChanges(s, colors);
   renderProducts(s);

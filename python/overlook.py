@@ -30,10 +30,12 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
+from urllib.parse import parse_qsl, urlencode
 
 import atlas_store
 import delta_provenance
@@ -50,7 +52,15 @@ DEFAULTS = {
     'max_change_features': 5000,
     'photo_strip_count': 12,
     'headlines': [],
+    # The live map at the top of the page: a webmap view, written the way tours
+    # link one (a full URL or just its query, e.g. "?s=..." or "lat=..&lng=..&zoom=..").
+    # Unset → the webmap's own starting view.
+    'map_view': None,
+    'map_outlet': 'webmap',
 }
+
+# Webmap parameters the preview sets itself, so a pasted view can't fight them.
+PREVIEW_OWN_PARAMS = frozenset({'embed', 'chrome'})
 
 ACTION_WORDS = {
     'create': 'added',
@@ -483,6 +493,38 @@ def products(config: Dict[str, Any], self_name: str) -> List[Dict[str, Any]]:
     return rows
 
 
+def _view_query(view: Optional[str]) -> str:
+    """The query string of a pasted webmap view, minus the parameters the preview sets."""
+    if not view:
+        return ''
+    view = str(view).split('#', 1)[0]
+    query = view.split('?', 1)[1] if '?' in view else view
+    pairs = [(k, v) for k, v in parse_qsl(query, keep_blank_values=True) if k not in PREVIEW_OWN_PARAMS]
+    return urlencode(pairs)
+
+
+def preview_map(config: Dict[str, Any], settings: Dict[str, Any]) -> Optional[Dict[str, str]]:
+    """Links for the live map at the top of the page, or None.
+
+    Only a public, published outlet is framed, by a relative link so a published
+    version's page frames that version's map (the page-link rule in CLAUDE.md).
+    """
+    name = settings.get('map_outlet') or 'webmap'
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', name):
+        return None
+    asset = (config.get('assets') or {}).get(name)
+    if not asset or asset.get('type') != 'outlet':
+        return None
+    if not atlas_store.is_public(atlas_store.normalize_access(atlas_store.asset_access(asset))):
+        return None
+    if name not in set(atlas_store.publishable_outlets(config)):
+        return None
+    query = _view_query(settings.get('map_view'))
+    base = f"../{name}/"
+    return {'href': base + (f"?{query}" if query else ''),
+            'embed_src': base + '?' + (f"{query}&" if query else '') + 'embed=1'}
+
+
 # ── assemble ───────────────────────────────────────────────────────────────
 
 def build_summary(config: Dict[str, Any], outlet_name: str) -> Tuple[Dict[str, Any], list, list]:
@@ -533,6 +575,7 @@ def build_summary(config: Dict[str, Any], outlet_name: str) -> Tuple[Dict[str, A
         'photo_count': len(photos),
         'products': products(config, outlet_name),
         'context_layers': _context_layers(config, publics),
+        'preview_map': preview_map(config, settings),
     }
     return summary, cfeats, photos
 
