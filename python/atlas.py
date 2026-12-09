@@ -844,7 +844,8 @@ def copy_layer(config, old_name, new_name, rebuild=True):
 
     if rebuild:
         print("\nRebuilding config (config_only):")
-        build_atlas_from_geojson(geojson_path, config_only=True)
+        build_atlas_from_geojson(geojson_path, config_only=True,
+                                 data_root=config['data_root'])
 
     print(f"\nNext steps (on server):")
     print(f"  1. Rematerialize 'webmap', 'webedit', and 'console'")
@@ -1350,7 +1351,8 @@ def edit_layer(config, layer_name, changes, rebuild=True, run_materialize=True):
     materialized = []
     if rebuild:
         print("Rebuilding config (config_only)...")
-        build_atlas_from_geojson(geojson_path, config_only=True)
+        build_atlas_from_geojson(geojson_path, config_only=True,
+                                 data_root=config['data_root'])
     if run_materialize:
         fresh = json.load(open(staging_path / 'atlas_config.json'))
         for outlet in styling_outlets(fresh, layer_name):
@@ -1391,7 +1393,8 @@ def set_federation(config, layer_name, action, entry, rebuild=True):
     layers[layer_name] = layer_entry
     write_source_geojson(geojson_path, gj)
     if rebuild:
-        build_atlas_from_geojson(geojson_path, config_only=True)
+        build_atlas_from_geojson(geojson_path, config_only=True,
+                                 data_root=config['data_root'])
     return federate
 
 
@@ -1466,7 +1469,8 @@ def delete_layer(config, layer_name, dry_run=False, run_materialize=True):
     plan['archived'] = str(archive) if archive.exists() else None
 
     print("Rebuilding config (config_only)...")
-    build_atlas_from_geojson(geojson_path, config_only=True)
+    build_atlas_from_geojson(geojson_path, config_only=True,
+                             data_root=config['data_root'])
 
     plan['materialized'] = []
     if run_materialize:
@@ -1579,7 +1583,8 @@ def add_layer(config, layer_name, s3_key=None, s3_bucket='scs-internal',
 
     if rebuild:
         print("Rebuilding config (config_only)...")
-        build_atlas_from_geojson(geojson_path, config_only=True)
+        build_atlas_from_geojson(geojson_path, config_only=True,
+                                 data_root=config['data_root'])
 
     if run_materialize:
         fresh = json.load(open(staging_path / 'atlas_config.json'))

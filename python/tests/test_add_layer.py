@@ -417,7 +417,9 @@ class TestAddLayerExecutor(unittest.TestCase):
             dataswale_geojson.refresh_vector_layer = self._orig_refresh
         self.addCleanup(_restore)
 
-    def _fake_build(self, geojson_path, config_only=False):
+    def _fake_build(self, geojson_path, config_only=False, data_root=None):
+        # The rebuild must target the session workspace, never the source's box path.
+        assert data_root == self.config['data_root'], data_root
         # Emulate config_only: write a staging atlas_config.json with the new asset.
         gj = json.load(open(geojson_path))
         props = gj['features'][0]['properties']
@@ -541,7 +543,9 @@ class TestEditLayerExecutor(unittest.TestCase):
             atlas.materialize = self._orig_materialize
         self.addCleanup(_restore)
 
-    def _fake_build(self, geojson_path, config_only=False):
+    def _fake_build(self, geojson_path, config_only=False, data_root=None):
+        # The rebuild must target the session workspace, never the source's box path.
+        assert data_root == self.config['data_root'], data_root
         (Path(self.config['data_root']) / self.name / 'staging' / 'atlas_config.json').write_text(
             json.dumps(self.config))
 
