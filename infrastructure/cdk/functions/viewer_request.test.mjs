@@ -26,10 +26,30 @@ const location = (r) => r.headers.location.value;
 test('outlet directories get index.html', () => {
     assert.equal(prod(event('/kennedy/current/outlets/webmap/')).uri,
                  '/kennedy/current/outlets/webmap/index.html');
-    assert.equal(prod(event('/kennedy/current/outlets/webmap')).uri,
-                 '/kennedy/current/outlets/webmap/index.html');
     assert.equal(prod(event('/kennedy/current/layers/roads/roads.geojson')).uri,
                  '/kennedy/current/layers/roads/roads.geojson');
+});
+
+test('a directory URL without its slash redirects to the slashed form', () => {
+    // Served in place, a page's relative links resolve one level too high:
+    // console/admin's ../../webmap/ became {atlas}/staging/webmap/ (2026-12-09).
+    let r = prod(event('/kennedy/current/outlets/webmap'));
+    assert.equal(r.statusCode, 301);
+    assert.equal(location(r), '/kennedy/current/outlets/webmap/');
+    r = staging(event('/sfm/staging/outlets/console/admin'));
+    assert.equal(r.statusCode, 301);
+    assert.equal(location(r), '/sfm/staging/outlets/console/admin/');
+});
+
+test('the slash redirect keeps the query string', () => {
+    const r = prod(event('/kennedy/current/outlets/webmap', { query: { s: 'abc', embed: '1' } }));
+    assert.equal(location(r), '/kennedy/current/outlets/webmap/?s=abc&embed=1');
+});
+
+test('a file URL is not redirected', () => {
+    const r = prod(event('/kennedy/current/outlets/runbook/runbook.pdf'));
+    assert.equal(r.statusCode, undefined);
+    assert.equal(r.uri, '/kennedy/current/outlets/runbook/runbook.pdf');
 });
 
 test('a version path is served as is', () => {
@@ -53,8 +73,11 @@ test('a bare atlas goes to its published public console', () => {
 
 test('reserved top-level paths are not atlases', () => {
     for (const uri of ['/local', '/create', '/templates/']) {   // /usage: its own test
+        // A slashless /local gets rule 8's slash redirect; what matters is
+        // that rule 5 never sends a reserved path to an atlas console.
         const r = prod(event(uri));
-        assert.ok(!r.statusCode, `${uri} should not redirect`);
+        assert.ok(!r.statusCode || !location(r).includes('/outlets/console/'),
+                  `${uri} should not go to an atlas console`);
     }
 });
 

@@ -11,7 +11,8 @@
 //   5. /{atlas} or /{atlas}/    -> that atlas's published public console
 //   6. /{atlas}/CURRENT/...     -> /{atlas}/current/...  (the box's symlink)
 //   7. .../outlets/html/...     -> .../outlets/console/... (retired console)
-//   8. a directory URL          -> its index.html (S3 behind OAC doesn't index)
+//   8. a directory URL          -> its index.html (S3 behind OAC doesn't index);
+//      without its trailing slash, a 301 to the slashed URL first
 //
 // ATLAS_DOMAIN's placeholder is replaced at synth with the distribution's domain
 // (empty on staging, which turns rule 1 off). Tests: viewer_request.test.mjs.
@@ -146,11 +147,14 @@ function handler(event) {
         }
     }
 
-    // 8.
+    // 8. A directory URL without its slash is redirected to the slashed form,
+    // as nginx did, rather than served in place: served at .../console/admin
+    // the page's relative links resolve one level too high (.../outlets/webmap/
+    // becomes .../staging/webmap/, an S3 "no such key").
     if (uri.endsWith('/')) {
         request.uri = uri + 'index.html';
     } else if (!segments[segments.length - 1].includes('.')) {
-        request.uri = uri + '/index.html';
+        return redirect(301, uri + '/' + query);
     }
     return request;
 }
