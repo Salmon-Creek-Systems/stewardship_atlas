@@ -226,5 +226,40 @@ class TestCreateAtlas(JobEndpointTest):
         self.assertEqual(self.sqs.sent, [])
 
 
+class TestRenderWorkerWake(TestCreateAtlas):
+    """A box job starts the Fargate worker, which sits at zero tasks (#268).
+
+    /create_atlas queued its job without a wake, so every create on prod sat
+    in 'queued' until someone started the worker by hand (sfm, 2026-12-09).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.wakes = []
+        p = patch.object(webapp, '_wake_render_worker', lambda: self.wakes.append(1))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_a_create_wakes_the_worker(self):
+        self.started(self.post(bbox=self.BBOX))
+        self.assertEqual(len(self.wakes), 1)
+
+    def test_a_box_job_wakes_the_worker(self):
+        url, _body = self.queue_of(self.client.get("/refresh_layer?swale=testatlas&layer=roads"))
+        self.assertEqual(url, 'q-render')
+        self.assertEqual(len(self.wakes), 1)
+
+    def test_a_lambda_job_does_not(self):
+        url, _body = self.queue_of(self.client.get("/materialize_asset?swale=testatlas&asset=webmap"))
+        self.assertEqual(url, 'q-jobs')
+        self.assertEqual(self.wakes, [])
+
+    def test_only_the_helper_queues_jobs(self):
+        """A new direct atlas_jobs.submit( call would skip the wake."""
+        source = open(webapp.__file__).read()
+        self.assertEqual(source.count('atlas_jobs.submit('), 1,
+                         "queue jobs through webapp._submit, which wakes the render worker")
+
+
 if __name__ == '__main__':
     unittest.main()

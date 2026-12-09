@@ -888,9 +888,21 @@ def _config_session(swale: str, purpose: str):
 def submit_job(config: dict, kind: str, **params) -> dict:
     job = atlas_jobs.new_job(config['name'], kind, **params)
     target = atlas_jobs.route(config, job, layer_inlets=asset_inputs.layer_inlets)
-    s3, sqs, bucket, queue_urls = _job_clients()
-    job = atlas_jobs.submit(s3, sqs, bucket, queue_urls, job, target)
+    job = _submit(job, target)
     logging.info(f"job {job['atlas']}/{job['id']} {kind} {params} -> {target}")
+    return job
+
+
+def _submit(job: dict, target: str, clients=None) -> dict:
+    """Queue a job and, for the box queue, start the render worker.
+
+    The only caller of ``atlas_jobs.submit`` in this module
+    (``tests/test_job_endpoints.py`` checks): the Fargate worker sits at zero
+    tasks, so a box job queued without a wake waits for nothing. /create_atlas
+    did exactly that (#268).
+    """
+    s3, sqs, bucket, queue_urls = clients or _job_clients()
+    job = atlas_jobs.submit(s3, sqs, bucket, queue_urls, job, target)
     if target == 'box':
         _wake_render_worker()
     return job
@@ -1124,14 +1136,15 @@ async def create_atlas_endpoint(payload: CreateAtlasRequest, request: Request):
                              bbox=bbox,
                              default_h3_resolution=atlas_create.default_h3_resolution(bbox),
                              register_email=register_email)
-    s3, sqs, bucket, queue_urls = _job_clients()
+    clients = _job_clients()
+    s3, sqs, bucket, queue_urls = clients
     if payload.boundary is not None:
         # Beside the job, not in it: the status is polled every second or two.
         key = atlas_create.boundary_key(slug, job['id'])
         s3.put_object(Bucket=bucket, Key=key, Body=json.dumps(payload.boundary).encode(),
                       ContentType='application/geo+json')
         job['params']['boundary_key'] = key
-    job = atlas_jobs.submit(s3, sqs, bucket, queue_urls, job, atlas_jobs.route({}, job))
+    job = _submit(job, atlas_jobs.route({}, job), clients)
     logging.info(f"job {slug}/{job['id']} create_atlas starter={payload.starter} "
                  f"by {requested_by} -> {job['target']}")
     return _started(job, atlas_slug=slug, expected_steps=atlas_create.expected_steps(starter))
