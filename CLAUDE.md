@@ -64,7 +64,7 @@ A geospatial data management system for creating and maintaining fire safety atl
 The full record is in `documents/cloud_native_plan.md` (Phase 4). These are the constraints to know before touching the code:
 
 - **One cutover for Phases 3+4, 13 atlases** (`config_checks.ACTIVE_ATLASES`). The branch stays open until then. Merging it to main *is* the cutover: the box pulls main, and CI deploys the prod API.
-- **Every "started, poll it" endpoint is a job** (`atlas_jobs`): publish, `/refresh`, `/materialize_asset`, `/refresh_layer`, add/edit/delete layer. Reason: on Lambda a FastAPI background task never runs. Status lives in S3 at `{atlas}/jobs/{id}.json`, and `/job-status` returns it. Don't add `BackgroundTasks` or in-memory status dicts.
+- **Every "started, poll it" endpoint is a job** (`atlas_jobs`): publish, `/refresh`, `/materialize_asset`, `/refresh_layer`, add/edit/delete layer. Reason: on Lambda a FastAPI background task never runs. Status lives in S3 at `{atlas}/jobs/{id}.json`, and `/job-status` returns it. Don't add `BackgroundTasks` or in-memory status dicts. **Queue every job through `webapp._submit`**, which wakes the Fargate worker for box jobs: `/create_atlas` once called `atlas_jobs.submit` directly and every create sat in `queued` (#268, fixed 2026-12-09); `test_job_endpoints.py` fails on a second direct call.
 - **The render worker is ECS Fargate, scaled to zero (Phase 5b, 2026-12-04), not the box.** `runs_on: box` keeps its name but now means the `atlas-render-{env}` queue, consumed by service `atlas-worker-{env}` in cluster `atlas-{env}` (`infrastructure/cdk/render_worker.py`; image `infrastructure/worker/Dockerfile`, built by CI for each env in `WORKER_ENVS`). Queueing a job wakes it; it scales itself to 0 after 10 idle minutes; a queue alarm is the backstop. Cold start ~1.5 min. Scot rejected a warm worker because it would cost more than the box. A worker task starts with an empty `/tmp`, so code that assumed a box directory existed (e.g. `{data_root}/roles`) must create it. Logs: the `AtlasCloud-{env}-RenderWorkerLogs…` log group. `scripts/submit_job.py` needs the repo `.venv` (boto3).
 - **`runs_on: box`** on an asset or template sends its jobs to the render worker; everything else runs on Lambda. Anything that needs QGIS, Chromium or a function that imports `osgeo` must be `runs_on: box`; `tests/test_lazy_materializers.py` enforces it. New box-only materializer modules go in `atlas.LAZY_MATERIALIZER_MODULES`, not in eager imports.
 - **Keep heavy imports out of webapp's import path** (geopandas, pandas, matplotlib, networkx, rasterio, eddies). The API Lambda's cold start is mostly module loading: 2,082 → 1,093 modules took it from 5–8 s to 3–4 s.
@@ -89,7 +89,7 @@ The full record is in `documents/cloud_native_plan.md` (Phase 4). These are the 
   - **Exceptions:** exports (GeoPackage, sqldb, layer downloads) still point at `current/` (#246). The webmap QR code points at `current/`.
 - **`app_url` is `/api` on every atlas,** so pages call the API on their own origin (`config_checks.API_PATH`). The config check refuses anything else, which means `atlas_config.py push` can't send a box address to S3.
 - **The CloudFront viewer function took over nginx's URL rules** (`infrastructure/cdk/functions/viewer_request.js`; node tests in `viewer_request.test.mjs`).
-  - **What it covers:** old `{atlas}.fireatlas.org` hosts, `/identify_as_scs`, the landing page, bare `/{atlas}`, `CURRENT`→`current`, `html`→`console`, and directory index pages.
+  - **What it covers:** old `{atlas}.fireatlas.org` hosts, `/identify_as_scs`, the landing page, bare `/{atlas}`, `CURRENT`→`current`, `html`→`console`, and directory index pages. A directory URL without its trailing slash gets a 301 to the slashed form (as nginx did), because served in place its relative links resolve one level too high (2026-12-09).
   - **New paths:** a new top-level path that isn't an atlas must be added to its `RESERVED` list.
   - **Function name:** it keeps the name `atlas-directory-index-{env}` so CloudFormation updates it in place.
   - **Also:** `/create` → `local/create/index.html`, `/usage` → `/api/usage/index.html`. Node tests: `node --test infrastructure/cdk/functions/*.test.mjs` (a bare directory argument doesn't work).
@@ -222,7 +222,7 @@ Before deploying any change to a Lambda handler or S3 trigger configuration, exp
 ### Current Workflow
 
 1. **Edit locally**, run `python/tests` locally (only import-light modules run; most need the image's dependencies).
-2. **Commit and push** to the branch and to `main` (`git push origin HEAD HEAD:main`). A push touching `python/`, `infrastructure/` or the worker paths deploys **prod** via CI; dispatch staging with `gh workflow run deploy-cloud.yml --ref main -f env_name=staging`.
+2. **Commit and push** to the branch and to `main` (`git push origin HEAD HEAD:main`). A push touching `python/`, `infrastructure/` or the worker paths deploys **prod** via CI; dispatch staging with `gh workflow run deploy-cloud.yml --ref main -f env_name=staging`. **Staging is not deployed by a push**, so it drifts behind prod; redeploy it before testing a change there. Only `main` can deploy (OIDC trust), so a branch can't get a staging pass before merging (#271).
 3. **Exercise it on staging** without a login: `.venv/bin/python3 scripts/submit_job.py --env staging <atlas> <kind> k=v… [target=box]`, or log in at the staging CloudFront domain.
 4. **Config edits** go through `scripts/atlas_config.py pull|check|push` (the source is `{atlas}/staging/atlas.geojson` in S3).
 
@@ -736,6 +736,7 @@ cd python
 python -m pytest tests/            # all tests
 python -m pytest tests/test_foo.py # single file
 ```
+Use `../.venv/bin/python3 -m pytest`. The `.venv` is Python 3.9, so **webapp tests can't import locally** (`webapp.py` needs 3.10+ syntax). On 2026-12-09 they were run from a scratch copy on the box (Python 3.10, fastapi 0.115.7), then deleted; CI running them is #264. `scripts/publish_site_assets.py` needs `Markdown` in the `.venv` (installed 2026-12-09). It also publishes `templates/js/shared_utils.js`, which `/create` loads from `/local/js/`, so run it after editing that file.
 
 ### End-to-end tests
 `tests/test_kennedy_e2e.py` targets the box (htpasswd logins, `:9000`) and needs porting to Cognito and `/api` (#263). For now, check deploys with the smoke tests in `documents/developers_guide.md` ("Manual Smoke Tests") and `scripts/submit_job.py` on staging.
