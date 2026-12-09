@@ -1,5 +1,6 @@
 # Show My Location
 <!-- audience: user -->
+<!-- section: viewing -->
 
 The web map can show where you are as a blue dot, and follow you as you move —
 useful in the field for "where am I relative to that hydrant / turnout /

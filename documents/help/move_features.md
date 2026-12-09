@@ -1,5 +1,6 @@
 # Move Features to Another Layer
 <!-- audience: admin -->
+<!-- section: managing -->
 
 Features sometimes land in the wrong layer — a photo emailed into a catch-all
 layer that really shows a water tank, say. You can move them, properties and

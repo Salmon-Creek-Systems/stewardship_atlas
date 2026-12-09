@@ -2469,7 +2469,7 @@ def make_swale_html(config, outlet_config, store_materialized=True, template_nam
         # and ac.get('interaction') == 'interface'
     ]
     
-    # Help pages: each documents/help/*.md carries an audience tag (help_docs).
+    # Help pages: each documents/help/*.md carries an audience and a section tag (help_docs).
     app_docs_path = versioning.atlas_path(config, version='app') / 'documents' / 'help'
     help_pages = help_docs.read_help_pages(app_docs_path)
 
@@ -2479,7 +2479,7 @@ def make_swale_html(config, outlet_config, store_materialized=True, template_nam
     # shared local/ tree, where the last atlas to materialize decided whose name
     # they carried (#181).
 
-    # Console help lists, by audience: the internal console shows the
+    # Console help lists, grouped by section: the internal console shows the
     # user-facing pages, the admin console the user and admin ones.
     user_cases = help_docs.use_case_groups(help_pages, ('user',))
     admin_cases = help_docs.use_case_groups(help_pages, ('user', 'admin'))

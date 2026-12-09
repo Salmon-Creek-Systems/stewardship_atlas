@@ -1,5 +1,6 @@
 # Federate a Layer
 <!-- audience: admin -->
+<!-- section: sharing -->
 
 Federation lets one atlas include another atlas's published layer, so one
 layer can combine features from several atlases. For example, a fire

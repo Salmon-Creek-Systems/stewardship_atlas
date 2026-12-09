@@ -1,5 +1,6 @@
 # Add Private Notes
 <!-- audience: admin -->
+<!-- section: managing -->
 
 Private notes allow administrators to add location-specific comments, reminders, or annotations that are only visible to admin users. These are useful for:
 

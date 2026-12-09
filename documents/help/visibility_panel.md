@@ -1,5 +1,6 @@
 # Choose What the Map Shows
 <!-- audience: user -->
+<!-- section: viewing -->
 
 The **Visibility** panel at the bottom left of the web map controls everything
 you see.

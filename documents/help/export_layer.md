@@ -1,5 +1,6 @@
 # Export a Layer
 <!-- audience: admin -->
+<!-- section: sharing -->
 
 Download a single layer to use in other software or combine with other data.
 (For every layer at once, see [Download the Atlas as a GeoPackage](download_gpkg.md).)

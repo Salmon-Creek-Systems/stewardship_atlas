@@ -1,5 +1,6 @@
 # Comment on a Feature
 <!-- audience: user -->
+<!-- section: managing -->
 
 Some layers let you leave comments on individual features — a note on a
 hydrant, a question about a turnout. Features that already have comments show

@@ -1,4 +1,4 @@
-"""Docs integrity: audience tags, manual links, and the in-app "?" links.
+"""Docs integrity: audience and section tags, manual links, and the in-app "?" links.
 
 These catch the drift that a doc-per-task layout invites: a help page nobody
 links to, a manual link to a renamed page, a "?" in a template pointing at a
@@ -36,13 +36,15 @@ def _manual_text(name):
 
 class TestHelpPages(unittest.TestCase):
 
-    def test_every_page_has_a_title_and_a_known_audience(self):
+    def test_every_page_has_a_title_a_known_audience_and_a_section(self):
         for path in sorted(HELP.glob('*.md')):
             page = help_docs.read_help_page(path)
             with self.subTest(page=path.name):
                 self.assertTrue(path.read_text().startswith('# '), "first line must be '# Title'")
                 self.assertIn(page['audience'], help_docs.AUDIENCES,
                               "second line must be <!-- audience: user|admin|developer -->")
+                self.assertIn(page['section'], help_docs.SECTIONS,
+                              "third line must be <!-- section: viewing|managing|sharing -->")
 
     def test_links_between_help_pages_resolve(self):
         for path in sorted(HELP.glob('*.md')):
@@ -114,23 +116,36 @@ class TestHelpDocsHelpers(unittest.TestCase):
         path.write_text(text)
         return help_docs.read_help_page(path)
 
-    def test_reads_title_and_audience(self):
-        page = self._page('# Share a View\n<!-- audience: user -->\n\nBody\n', 'share.md')
+    def test_reads_title_audience_and_section(self):
+        page = self._page('# Share a View\n<!-- audience: user -->\n<!-- section: sharing -->\n\nBody\n',
+                          'share.md')
         self.assertEqual(page['title'], 'Share a View')
         self.assertEqual(page['audience'], 'user')
+        self.assertEqual(page['section'], 'sharing')
         self.assertEqual(page['url'], '/local/documents/help/share.html')
 
-    def test_missing_or_unknown_audience_is_none(self):
-        self.assertIsNone(self._page('# T\n\nBody\n')['audience'])
-        self.assertIsNone(self._page('# T\n<!-- audience: everyone -->\n')['audience'])
+    def test_missing_or_unknown_tags_are_none(self):
+        page = self._page('# T\n\nBody\n')
+        self.assertIsNone(page['audience'])
+        self.assertIsNone(page['section'])
+        page = self._page('# T\n<!-- audience: everyone -->\n<!-- section: misc -->\n')
+        self.assertIsNone(page['audience'])
+        self.assertIsNone(page['section'])
 
-    def test_grouping_files_untagged_pages_as_user_and_respects_filter(self):
-        pages = [{'title': 'A', 'audience': 'admin', 'stem': 'a', 'url': 'u/a'},
-                 {'title': 'B', 'audience': None, 'stem': 'b', 'url': 'u/b'}]
-        groups = help_docs.group_by_audience(pages)
-        self.assertEqual([h for h, _ in groups], ['Using the Atlas', 'Maintaining the Atlas'])
+    def test_grouping_by_section_in_order_with_other_last(self):
+        pages = [{'title': 'A', 'audience': 'admin', 'section': 'sharing', 'stem': 'a', 'url': 'u/a'},
+                 {'title': 'B', 'audience': 'user', 'section': None, 'stem': 'b', 'url': 'u/b'},
+                 {'title': 'C', 'audience': 'user', 'section': 'viewing', 'stem': 'c', 'url': 'u/c'}]
+        groups = help_docs.group_by_section(pages)
+        self.assertEqual([h for h, _ in groups],
+                         ['Viewing Datasets', 'Sharing and Publishing Datasets', 'Other'])
+
+    def test_grouping_filters_by_audience_and_untagged_counts_as_user(self):
+        pages = [{'title': 'A', 'audience': 'admin', 'section': 'managing', 'stem': 'a', 'url': 'u/a'},
+                 {'title': 'B', 'audience': None, 'section': 'managing', 'stem': 'b', 'url': 'u/b'}]
         self.assertEqual(help_docs.use_case_groups(pages, ('user',)),
-                         [{'name': 'Using the Atlas', 'cases': [{'name': 'B', 'uri': 'u/b'}]}])
+                         [{'name': 'Managing Datasets', 'cases': [{'name': 'B', 'uri': 'u/b'}]}])
+        self.assertEqual(len(help_docs.use_case_groups(pages, ('user', 'admin'))[0]['cases']), 2)
 
     def test_slugify_matches_markdown_toc(self):
         self.assertEqual(help_docs.slugify('The Web Map'), 'the-web-map')

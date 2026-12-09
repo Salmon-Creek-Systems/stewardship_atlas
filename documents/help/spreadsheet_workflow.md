@@ -1,5 +1,6 @@
 # Export, Edit, and Import Spreadsheets
 <!-- audience: admin -->
+<!-- section: managing -->
 
 The spreadsheet workflow allows you to edit layer attributes in Google Sheets, making bulk edits easier than using the map interface. This is ideal for:
 

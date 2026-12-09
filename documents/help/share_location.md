@@ -1,5 +1,6 @@
 # Share a View or a Pin
 <!-- audience: user -->
+<!-- section: sharing -->
 
 You can send anyone a link that opens the web map exactly where you're looking,
 or one that drops a pin on a particular spot.

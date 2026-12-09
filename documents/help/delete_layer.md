@@ -1,5 +1,6 @@
 # Delete a Layer
 <!-- audience: admin -->
+<!-- section: managing -->
 
 1. Open **Dataset → Delete Layer…** on the layer.
 2. The dialog lists everything that refers to the layer and will be cleaned up —

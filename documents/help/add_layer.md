@@ -1,5 +1,6 @@
 # Add a Layer
 <!-- audience: admin -->
+<!-- section: managing -->
 
 Add a new layer to your atlas from the Admin Console — either from a file you
 upload, or empty, ready for drawing into.

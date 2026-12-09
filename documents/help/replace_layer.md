@@ -1,5 +1,6 @@
 # Clear a Layer
 <!-- audience: admin -->
+<!-- section: managing -->
 
 **Dataset → Clear Layer** removes every feature from a layer but keeps the layer
 itself — its styling, its place on the maps, its edit pages.

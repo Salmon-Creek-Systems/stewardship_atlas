@@ -1,5 +1,6 @@
 # Copy a Layer
 <!-- audience: admin -->
+<!-- section: managing -->
 
 **Dataset → Copy Layer…** makes a new layer that starts as an exact copy of an
 existing one — its data, its styling, and the steps that build it. It's useful

@@ -184,7 +184,7 @@ class TestAuthLink(SiteAssetsTestCase):
 
 
 class TestHelpIndex(SiteAssetsTestCase):
-    """The index is help_docs' audience-grouped one, manuals first."""
+    """The index is help_docs' section-grouped one, manuals first."""
 
     def build_index(self):
         try:
@@ -194,13 +194,13 @@ class TestHelpIndex(SiteAssetsTestCase):
         site_assets.build_site_assets(self.repo, self.tmp / 'out')
         return (self.tmp / 'out' / 'documents' / 'help' / 'index.html').read_text()
 
-    def test_pages_grouped_by_audience(self):
+    def test_pages_grouped_by_section(self):
         (self.repo / 'documents' / 'help' / 'publish.md').write_text(
-            '# Publish\n<!-- audience: admin -->\n\ntext')
+            '# Publish\n<!-- audience: admin -->\n<!-- section: sharing -->\n\ntext')
         content = self.build_index()
-        self.assertIn('Using the Atlas', content)            # untagged page counts as user
-        self.assertIn('Maintaining the Atlas', content)
-        self.assertLess(content.index('draw_vector.html'), content.index('publish.html'))
+        self.assertIn('Other', content)                       # untagged page is still listed
+        self.assertIn('Sharing and Publishing Datasets', content)
+        self.assertLess(content.index('publish.html'), content.index('draw_vector.html'))
 
     def test_manuals_section_links_one_level_up(self):
         content = self.build_index()

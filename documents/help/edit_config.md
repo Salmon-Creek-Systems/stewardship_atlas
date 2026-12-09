@@ -1,5 +1,6 @@
 # View and Edit Configuration
 <!-- audience: admin -->
+<!-- section: managing -->
 
 The Technical Console provides access to your atlas configuration, allowing administrators to view and modify settings directly.
 

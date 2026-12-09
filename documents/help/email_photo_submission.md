@@ -1,5 +1,6 @@
 # Add a Location by Emailing a Geotagged Photo to the Atlas
 <!-- audience: user -->
+<!-- section: managing -->
 
 You can add a geotagged photo to the atlas by emailing it from your smartphone. The photo's GPS location is automatically extracted and a new point feature is created in the layer you specify.
 

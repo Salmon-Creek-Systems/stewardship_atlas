@@ -1,5 +1,6 @@
 # Edit Existing Features
 <!-- audience: admin -->
+<!-- section: managing -->
 
 Use **Edit** to change the properties of features that are already on the map,
 to delete them, or to move them to another layer. To change a feature's *shape*,

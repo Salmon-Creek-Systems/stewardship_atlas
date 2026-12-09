@@ -1,5 +1,6 @@
 # Publish a New Version
 <!-- audience: admin -->
+<!-- section: sharing -->
 
 Publishing creates a permanent snapshot of your atlas data that can be referenced and shared. This is how you release changes from the staging environment to production.
 

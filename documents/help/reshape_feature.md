@@ -1,5 +1,6 @@
 # Reshape a Feature
 <!-- audience: admin -->
+<!-- section: managing -->
 
 Use **Reshape** to fix the shape or position of a feature that's already on the
 map — move a road bend, redraw an area's edge, nudge a misplaced point — without

@@ -1,5 +1,6 @@
 # Printable Map Books
 <!-- audience: user -->
+<!-- section: viewing -->
 
 Atlases can produce print-ready PDF map books for vehicles, field kits and
 offline use. Look for them in the **Downloads** section of the console.

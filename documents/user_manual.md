@@ -1,8 +1,8 @@
 # Atlas User Manual
 
 A short guide to **using** a fire atlas: finding your way around the map,
-sharing what you see, and getting maps and data to take with you. Nothing here
-needs a login.
+sharing what you see, and getting maps and data to take with you. Most of it
+needs no login; a few maps and downloads are kept for the atlas's members.
 
 Each section is an overview that points to a short how-to page for the details.
 If you look after an atlas — editing its data, publishing it — see the
@@ -15,6 +15,10 @@ If you look after an atlas — editing its data, publishing it — see the
 Your atlas has a web address, such as `https://fireatlas.org/youratlas`. It
 opens the atlas's console, which shows the web map and lists the other
 **Maps** and **Downloads** available in the sidebar.
+
+What's listed depends on how your atlas is shared. Some maps and downloads are
+only for the atlas's members: use the **Log in** link at the top of the console
+to see them. If a link takes you to a login page, that page is one of these.
 
 ---
 
@@ -55,7 +59,9 @@ Both panels fold away with their **▾** triangle when you want more map.
 
 The 3D view shows the area as a landscape with real elevation — good for
 understanding slope, drainage and access. Its **Share view** button copies a
-link to your exact camera angle. See [3D Terrain View](help/3d_terrain_view.md).
+link to your exact camera angle, and on atlases with a route drawn,
+**Animate Camera** flies along it. On some atlases the 3D view needs a login.
+See [3D Terrain View](help/3d_terrain_view.md).
 
 ---
 
@@ -79,8 +85,8 @@ under **Downloads**. See [Printable Map Books](help/gazetteer.md).
 
 For use in QGIS, ArcGIS or other mapping software, the whole atlas can be
 downloaded as a single GeoPackage file. See
-[Download the Atlas as a GeoPackage](help/download_gpkg.md). Depending on how
-your atlas is shared, some downloads may only be offered to administrators.
+[Download the Atlas as a GeoPackage](help/download_gpkg.md). On most atlases
+the GeoPackage needs a login, because it holds every layer.
 
 ---
 

@@ -1,5 +1,6 @@
 # Preset Views
 <!-- audience: user -->
+<!-- section: viewing -->
 
 Atlases that are divided into named areas — runbook pages, zones, preserves —
 have a **Preset Views** list at the top of the web map's right-hand panel.

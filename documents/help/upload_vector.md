@@ -1,5 +1,6 @@
 # Add Features from a File
 <!-- audience: admin -->
+<!-- section: managing -->
 
 Load features into a layer from a GeoJSON file you've prepared elsewhere (in
 QGIS, say).

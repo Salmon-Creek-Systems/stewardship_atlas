@@ -1,5 +1,6 @@
 # Go to a Location
 <!-- audience: user -->
+<!-- section: viewing -->
 
 Jump the web map to a spot someone sent you.
 

@@ -1,5 +1,6 @@
 # Query the Atlas with SQL
 <!-- audience: admin -->
+<!-- section: viewing -->
 
 The **SQL query** page lets you ask questions of your atlas's data — counts,
 lengths, lists — without downloading anything.

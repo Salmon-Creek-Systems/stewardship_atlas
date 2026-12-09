@@ -1,5 +1,6 @@
 # Draw New Features
 <!-- audience: admin -->
+<!-- section: managing -->
 
 Use **Draw** to add new points, lines or areas to a layer. (To change features
 that are already there, use [Edit](editing_layer_data.md) or

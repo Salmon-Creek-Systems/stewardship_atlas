@@ -1,5 +1,6 @@
 # Change a Layer's Style
 <!-- audience: admin -->
+<!-- section: managing -->
 
 Open **Alter → Edit Style…** on a layer to change how it looks.
 

@@ -1,5 +1,6 @@
 # Download the Atlas as a GeoPackage
 <!-- audience: user -->
+<!-- section: sharing -->
 
 A GeoPackage is a single file holding every layer of the atlas, ready to open in
 QGIS, ArcGIS and most other mapping software.

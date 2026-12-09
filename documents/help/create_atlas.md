@@ -1,5 +1,6 @@
 # Create a New Atlas
 <!-- audience: admin -->
+<!-- section: managing -->
 
 Anyone can start a new atlas at **https://fireatlas.org/create** — a
 neighbourhood, a parcel, a preserve, a field trip.

@@ -1,5 +1,6 @@
 # 3D Terrain View
 <!-- audience: user -->
+<!-- section: viewing -->
 
 The 3D terrain view lets you explore your atlas area as an interactive 3D map, with
 real elevation data derived from the same DEM used for the atlas hillshade.

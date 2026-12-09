@@ -1,5 +1,6 @@
 # Refresh a Layer
 <!-- audience: admin -->
+<!-- section: managing -->
 
 Edits — whether drawn on the map, imported from a spreadsheet, or emailed in as
 photos — are stored as **pending changes** and applied to the layer when you
