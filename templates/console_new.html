@@ -316,6 +316,48 @@
   </div>
 </div>
 
+<div id="federate-modal" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-labelledby="fd-title">
+    <div class="modal-head">
+      <h3 id="fd-title" class="modal-title">Federate</h3>
+      <a href="/local/documents/help/federate_layer.html" target="_blank" class="help-icon" title="Help: federated sources">?</a>
+    </div>
+    <div class="field-hint">Other atlases' published layers this layer will include.
+      <b>Configured only:</b> nothing reads these sources yet.</div>
+
+    <div class="field-label">Sources</div>
+    <ul id="fd-list" style="list-style:none;padding:0;margin:0 0 0.75rem"></ul>
+    <button id="fd-add-open" onclick="fdShowAdd()" class="btn btn-sm">+ Add source</button>
+
+    <div id="fd-add" hidden>
+      <div class="field-row">
+        <div class="field-col">
+          <label class="field-label" for="fd-atlas">Atlas</label>
+          <select id="fd-atlas" class="field-input" onchange="fdAtlasChanged()"></select>
+        </div>
+        <div class="field-col">
+          <label class="field-label" for="fd-layer">Layer</label>
+          <select id="fd-layer" class="field-input" onchange="fdLayerChanged()" disabled></select>
+        </div>
+      </div>
+      <div class="field-hint" id="fd-layer-hint"></div>
+
+      <div class="field-label">Rename columns</div>
+      <div class="field-hint">Optional. Copies a source column into one of yours
+        (an <code>alterations.canonicalize</code> entry).</div>
+      <div id="fd-renames"></div>
+      <datalist id="fd-columns"></datalist>
+      <button onclick="fdAddRename()" class="btn btn-sm">+ Rename</button>
+    </div>
+
+    <div id="fd-status" class="modal-status"></div>
+    <div class="modal-actions">
+      <button onclick="closeFederateModal()" class="btn btn-sm">Close</button>
+      <button id="fd-save" onclick="submitFederateAdd()" class="btn btn-primary btn-sm" hidden disabled>Add source</button>
+    </div>
+  </div>
+</div>
+
 <script>
 // Auth (cloud, task 6): every API auth failure is a 401. "login_required" goes
 // to the login page and comes back here; "forbidden" (logged in, lacking the
@@ -816,6 +858,248 @@ function openDeleteLayer(layerName) {
         });
 }
 
+// ── Federate modal (Federation v2, #224) ─────────────────
+// Lists the layer's `federate` sources and adds or removes one. The choices
+// come from the published STAC catalogs: atlases from the site catalog, and
+// an atlas's public vector layers of this layer's geometry. Saving is a
+// config-only job; no resolver reads the list yet.
+var fdLayer = null;
+
+function fdUrl(suffix) {
+    return apiurl + '/federation/' + swalename + '/' + encodeURIComponent(fdLayer) + (suffix || '');
+}
+
+function fdStatus(message, isError) {
+    var el = document.getElementById('fd-status');
+    el.textContent = message;
+    el.className = 'modal-status' + (isError ? ' is-error' : '');
+}
+
+function fdGetJson(url) {
+    return fetch(url)
+        .then(function(r) { return r.json().then(function(d) { return {ok: r.ok, d: d}; }); })
+        .then(function(res) {
+            if (!res.ok) throw new Error(res.d.detail || 'Unknown');
+            return res.d;
+        });
+}
+
+function openFederateModal(layerName) {
+    fdLayer = layerName;
+    document.getElementById('fd-title').textContent = 'Federate “' + layerName + '”';
+    document.getElementById('fd-list').innerHTML = '<li>Loading…</li>';
+    document.getElementById('fd-add').hidden = true;
+    document.getElementById('fd-add-open').hidden = false;
+    document.getElementById('fd-save').hidden = true;
+    fdStatus('');
+    document.getElementById('federate-modal').hidden = false;
+    fdLoad();
+}
+
+function closeFederateModal() {
+    document.getElementById('federate-modal').hidden = true;
+    fdLayer = null;
+}
+
+function fdLoad() {
+    return fdGetJson(fdUrl())
+        .then(function(d) {
+            fdRenderList(d.federate || []);
+            var sel = document.getElementById('fd-atlas');
+            sel.innerHTML = '<option value="">Choose an atlas…</option>';
+            (d.atlases || []).forEach(function(a) {
+                var opt = document.createElement('option');
+                opt.value = a.id;
+                opt.textContent = a.title && a.title !== a.id ? a.title + ' (' + a.id + ')' : a.id;
+                sel.appendChild(opt);
+            });
+            if (!(d.atlases || []).length) fdStatus('No other atlas has published yet.');
+        })
+        .catch(function(err) {
+            document.getElementById('fd-list').innerHTML = '';
+            fdStatus('Could not load sources: ' + err.message, true);
+        });
+}
+
+function fdRenderList(federate) {
+    var list = document.getElementById('fd-list');
+    list.innerHTML = '';
+    if (!federate.length) {
+        list.innerHTML = '<li class="field-hint">None yet.</li>';
+        return;
+    }
+    federate.forEach(function(entry) {
+        var li = document.createElement('li');
+        li.style.cssText = 'display:flex;align-items:center;gap:0.5em;padding:0.2em 0';
+        var label = document.createElement('span');
+        label.style.flex = '1';
+        label.textContent = entry.atlas + ' / ' + entry.layer;
+        var renames = ((entry.alterations || {}).canonicalize || []).map(function(c) {
+            return (c.from || []).join('+') + ' → ' + c.to;
+        });
+        if (Object.keys(entry.alterations || {}).length) {
+            var alt = document.createElement('span');
+            alt.className = 'field-hint';
+            alt.textContent = renames.length ? renames.join(', ') : 'alterations';
+            label.appendChild(document.createTextNode(' '));
+            label.appendChild(alt);
+        }
+        var x = document.createElement('button');
+        x.className = 'btn btn-sm';
+        x.textContent = '✕';
+        x.title = 'Remove this source';
+        x.onclick = function() { fdRemove(entry, x); };
+        li.appendChild(label);
+        li.appendChild(x);
+        list.appendChild(li);
+    });
+}
+
+function fdShowAdd() {
+    document.getElementById('fd-add').hidden = false;
+    document.getElementById('fd-add-open').hidden = true;
+    document.getElementById('fd-save').hidden = false;
+    document.getElementById('fd-atlas').value = '';
+    document.getElementById('fd-layer').innerHTML = '';
+    document.getElementById('fd-layer').disabled = true;
+    document.getElementById('fd-layer-hint').textContent = '';
+    document.getElementById('fd-renames').innerHTML = '';
+    document.getElementById('fd-columns').innerHTML = '';
+    fdSyncSave();
+}
+
+function fdAtlasChanged() {
+    var atlas = document.getElementById('fd-atlas').value;
+    var sel = document.getElementById('fd-layer');
+    sel.innerHTML = '';
+    sel.disabled = true;
+    document.getElementById('fd-columns').innerHTML = '';
+    document.getElementById('fd-layer-hint').textContent = atlas ? 'Loading layers…' : '';
+    fdSyncSave();
+    if (!atlas) return;
+    fdGetJson(fdUrl('/sources?atlas=' + encodeURIComponent(atlas)))
+        .then(function(d) {
+            if (document.getElementById('fd-atlas').value !== atlas) return;
+            var layers = d.layers || [];
+            var hint = document.getElementById('fd-layer-hint');
+            if (!layers.length) {
+                hint.textContent = atlas + ' publishes no public layer of this geometry.';
+                return;
+            }
+            sel.innerHTML = '<option value="">Choose a layer…</option>';
+            layers.forEach(function(l) {
+                var opt = document.createElement('option');
+                opt.value = l.name;
+                opt.textContent = l.name + (l.geometry_known ? '' : ' (geometry not recorded)');
+                sel.appendChild(opt);
+            });
+            sel.disabled = false;
+            hint.textContent = 'Public layers from ' + atlas + "'s latest published version.";
+        })
+        .catch(function(err) {
+            document.getElementById('fd-layer-hint').textContent = '';
+            fdStatus('Could not list layers: ' + err.message, true);
+        });
+}
+
+function fdLayerChanged() {
+    var atlas = document.getElementById('fd-atlas').value;
+    var layer = document.getElementById('fd-layer').value;
+    var list = document.getElementById('fd-columns');
+    list.innerHTML = '';
+    fdSyncSave();
+    if (!layer) return;
+    fdGetJson(fdUrl('/columns?atlas=' + encodeURIComponent(atlas) +
+                    '&source_layer=' + encodeURIComponent(layer)))
+        .then(function(d) {
+            (d.columns || []).forEach(function(c) {
+                var opt = document.createElement('option');
+                opt.value = c;
+                list.appendChild(opt);
+            });
+            if (d.too_large) {
+                document.getElementById('fd-layer-hint').textContent =
+                    'This layer is too large to sample; type its column names.';
+            }
+        })
+        .catch(function() { /* the rename rows still take typed names */ });
+}
+
+function fdAddRename() {
+    var row = document.createElement('div');
+    row.className = 'field-row fd-rename';
+    row.innerHTML =
+        '<div class="field-col"><input class="field-input fd-from" list="fd-columns" placeholder="source column"></div>' +
+        '<div class="field-col"><input class="field-input fd-to" placeholder="your column"></div>';
+    var x = document.createElement('button');
+    x.className = 'btn btn-sm';
+    x.textContent = '✕';
+    x.title = 'Remove this rename';
+    x.onclick = function() { row.remove(); };
+    row.appendChild(x);
+    document.getElementById('fd-renames').appendChild(row);
+}
+
+function fdSyncSave() {
+    document.getElementById('fd-save').disabled =
+        !document.getElementById('fd-atlas').value || !document.getElementById('fd-layer').value;
+}
+
+function fdAlterations() {
+    var canon = [];
+    document.querySelectorAll('#fd-renames .fd-rename').forEach(function(row) {
+        var from = row.querySelector('.fd-from').value.trim();
+        var to = row.querySelector('.fd-to').value.trim();
+        if (from && to) canon.push({from: [from], to: to});
+    });
+    return canon.length ? {canonicalize: canon} : null;
+}
+
+function fdSubmit(body, working) {
+    fdStatus(working);
+    return fetch(fdUrl(), {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+    })
+        .then(function(r) { return r.json().then(function(d) { return {ok: r.ok, d: d}; }); })
+        .then(function(res) {
+            if (!res.ok) throw new Error(res.d.detail || 'Unknown');
+            if (res.d.unchanged) return {state: 'succeeded'};
+            return waitForJob(res.d.job_id);
+        })
+        .then(function(job) {
+            if (job.state !== 'succeeded') throw new Error(firstLine(job.error || job.detail));
+            return fdLoad();
+        });
+}
+
+function submitFederateAdd() {
+    var btn = document.getElementById('fd-save');
+    var body = {
+        action: 'add',
+        atlas: document.getElementById('fd-atlas').value,
+        layer: document.getElementById('fd-layer').value
+    };
+    var alterations = fdAlterations();
+    if (alterations) body.alterations = alterations;
+    btn.disabled = true;
+    fdSubmit(body, 'Saving…')
+        .then(function() {
+            fdStatus('Added ' + body.atlas + ' / ' + body.layer + '.');
+            document.getElementById('fd-add').hidden = true;
+            document.getElementById('fd-add-open').hidden = false;
+            btn.hidden = true;
+        })
+        .catch(function(err) { fdStatus('Not added: ' + err.message, true); fdSyncSave(); });
+}
+
+function fdRemove(entry, btn) {
+    btn.disabled = true;
+    fdSubmit({action: 'remove', atlas: entry.atlas, layer: entry.layer}, 'Removing…')
+        .then(function() { fdStatus('Removed ' + entry.atlas + ' / ' + entry.layer + '.'); })
+        .catch(function(err) { btn.disabled = false; fdStatus('Not removed: ' + err.message, true); });
+}
+
 function dlStatus(message, isError) {
     var el = document.getElementById('dl-status');
     el.textContent = message;
@@ -1094,6 +1378,7 @@ function initializePage(data) {
                 actions.appendChild(makeLayerDropdown('Dataset', [
                     { type: 'button', text: 'Replace with File', onclick: function() { uploadGeoJSON(name); } },
                     { type: 'button', text: 'Copy Layer…', onclick: function() { copyLayer(name); } },
+                    { type: 'button', text: 'Federate…', onclick: function() { openFederateModal(name); } },
                     { type: 'button', text: 'Clear Layer', danger: true, onclick: function() { clearLayer(name); } },
                     { type: 'button', text: 'Delete Layer…', danger: true, onclick: function() { openDeleteLayer(name); } },
                     { type: 'link', href: '../../../layers/' + name + '/', text: 'Directory' },

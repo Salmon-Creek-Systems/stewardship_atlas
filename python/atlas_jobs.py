@@ -31,7 +31,7 @@ import traceback
 import uuid
 
 KINDS = ('materialize', 'refresh_layer', 'publish', 'slides',
-         'add_layer', 'edit_layer', 'delete_layer', 'create_atlas')
+         'add_layer', 'edit_layer', 'delete_layer', 'set_federation', 'create_atlas')
 QUEUED, RUNNING, SUCCEEDED, FAILED = 'queued', 'running', 'succeeded', 'failed'
 FINISHED = (SUCCEEDED, FAILED)
 TARGETS = ('lambda', 'box')
@@ -100,7 +100,7 @@ def route(config: dict, job: dict, layer_inlets=None) -> str:
     kind, params = job['kind'], job['params']
     if kind == 'create_atlas':
         return 'box'                          # inlets and every outlet, from nothing
-    if kind in ('publish', 'add_layer', 'edit_layer', 'delete_layer'):
+    if kind in ('publish', 'add_layer', 'edit_layer', 'delete_layer', 'set_federation'):
         # Layer changes re-materialize the webmaps and console, never a PDF.
         return 'lambda'
     if kind == 'slides':

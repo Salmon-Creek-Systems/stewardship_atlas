@@ -29,7 +29,9 @@ var RESERVED = {
     'local': true, 'api': true, 'usage': true, 'templates': true,
     'create': true, 'create-preview': true, 'create-starters': true,
     'create-status': true, 'create_atlas': true,
-    'identify_as_scs': true, 'biochar_atlas_poc': true
+    'identify_as_scs': true, 'biochar_atlas_poc': true,
+    // The site STAC catalog listing every atlas (federation_sources, #224).
+    'catalog': true
 };
 
 var TEN_YEARS = 315360000;

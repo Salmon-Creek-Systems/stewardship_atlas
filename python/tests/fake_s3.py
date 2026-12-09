@@ -117,18 +117,38 @@ class FakeS3:
         self.objects.pop((Bucket, Key), None)
         return {}
 
-    def list_objects_v2(self, Bucket, Prefix='', ContinuationToken=None, MaxKeys=None):
+    def list_objects_v2(self, Bucket, Prefix='', ContinuationToken=None, MaxKeys=None,
+                        Delimiter=None):
         self.calls.append(('list_objects_v2', Prefix))
         keys = sorted(k for (b, k) in self.objects if b == Bucket and k.startswith(Prefix))
+        if Delimiter:
+            # Keys with the delimiter after the prefix roll up into one
+            # CommonPrefix each; S3 pages over keys and prefixes together.
+            entries, seen = [], set()
+            for k in keys:
+                rest = k[len(Prefix):]
+                if Delimiter in rest:
+                    common = Prefix + rest.split(Delimiter, 1)[0] + Delimiter
+                    if common not in seen:
+                        seen.add(common)
+                        entries.append(('prefix', common))
+                else:
+                    entries.append(('key', k))
+        else:
+            entries = [('key', k) for k in keys]
         start = int(ContinuationToken) if ContinuationToken else 0
         size = min(MaxKeys or self.page_size, self.page_size)
-        page = keys[start:start + size]
-        response = {'KeyCount': len(page), 'IsTruncated': start + size < len(keys)}
-        if page:
+        page = entries[start:start + size]
+        response = {'KeyCount': len(page), 'IsTruncated': start + size < len(entries)}
+        page_keys = [v for kind, v in page if kind == 'key']
+        page_prefixes = [v for kind, v in page if kind == 'prefix']
+        if page_keys:
             response['Contents'] = [
                 {'Key': k, 'ETag': self.objects[(Bucket, k)]['etag'],
                  'Size': len(self.objects[(Bucket, k)]['body'])}
-                for k in page]
+                for k in page_keys]
+        if page_prefixes:
+            response['CommonPrefixes'] = [{'Prefix': p} for p in page_prefixes]
         if response['IsTruncated']:
             response['NextContinuationToken'] = str(start + size)
         return response

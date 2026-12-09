@@ -597,6 +597,111 @@ async def delete_layer_post(swalename: str, layer_name: str, request: Request):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# ── Federation v2: choosing sources (#224) ───────────────────────────────
+# The console's Federate… form. Admin-only (not in atlas_auth.ROUTE_ROLES).
+# Reads only STAC documents, and the one column sample, never other config.
+
+def _federation_layer(swalename: str, layer_name: str):
+    """(resolved layer config, its source entry's federate list)."""
+    atlas.validate_layer_name(layer_name)
+    with _config_session(swalename, f"federation {layer_name}") as session:
+        config = session.config
+        resolved = next((l for l in config.get('dataswale', {}).get('layers', [])
+                         if l.get('name') == layer_name), None)
+        if resolved is None:
+            raise ValueError(f"No layer '{layer_name}' in atlas '{swalename}'")
+        path = atlas.source_geojson_path(config)
+        federate = []
+        if path is not None:
+            layers = json.load(open(path))['features'][0]['properties'].get('layers') or {}
+            federate = (layers.get(layer_name) or {}).get('federate') or []
+    return config, resolved, federate
+
+
+def _federation_errors(fn, what: str):
+    try:
+        return fn()
+    except SESSION_ERRORS:
+        raise
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logging.error(f"{what} failed: {e}")
+        logging.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/federation/{swalename}/{layer_name}")
+async def federation_get(swalename: str, layer_name: str):
+    """The layer's federated sources, and the atlases it could add one from."""
+    import federation_sources
+
+    def run():
+        _, resolved, federate = _federation_layer(swalename, layer_name)
+        atlases = [a for a in federation_sources.read_site_atlases()
+                   if a['id'] != swalename]
+        return {"status": "success", "layer": layer_name,
+                "geometry_type": resolved.get('geometry_type'),
+                "federate": federate, "atlases": atlases}
+    return _federation_errors(run, f"federation {swalename}/{layer_name}")
+
+
+@app.get("/federation/{swalename}/{layer_name}/sources")
+async def federation_sources_get(swalename: str, layer_name: str, atlas: str):
+    """Layers of ``atlas`` this layer may federate: public, vector, same geometry."""
+    import federation_sources
+
+    def run():
+        _, resolved, _ = _federation_layer(swalename, layer_name)
+        offered = federation_sources.federatable_layers(
+            federation_sources.read_source_layers(atlas), resolved.get('geometry_type'))
+        return {"status": "success", "atlas": atlas,
+                "layers": federation_sources.sort_for_layer(offered, resolved.get('layer_def'))}
+    return _federation_errors(run, f"federation sources {swalename}/{layer_name} <- {atlas}")
+
+
+@app.get("/federation/{swalename}/{layer_name}/columns")
+async def federation_columns_get(swalename: str, layer_name: str, atlas: str, source_layer: str):
+    """Column names of one offered source layer, for the rename rows."""
+    import federation_sources
+
+    def run():
+        _federation_layer(swalename, layer_name)
+        found = federation_sources.read_source_columns(atlas, source_layer)
+        return {"status": "success", **found}
+    return _federation_errors(run, f"federation columns {atlas}/{source_layer}")
+
+
+@app.post("/federation/{swalename}/{layer_name}")
+async def federation_post(swalename: str, layer_name: str, request: Request):
+    """Add or remove one source: ``{action: add|remove, atlas, layer,
+    alterations?}``. A config-only job; nothing reads ``federate`` yet."""
+    import federation_sources
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="expected a JSON object")
+
+    def run():
+        config, _, federate = _federation_layer(swalename, layer_name)
+        action = body.get('action')
+        entry = {k: body[k] for k in ('atlas', 'layer', 'alterations') if k in body}
+        # Refuse here what the job would refuse, so the form hears at once.
+        _, changed = federation_sources.plan_federate_change(
+            federate, action, entry, own_atlas=swalename)
+        if action == 'add':
+            offered = federation_sources.federatable_layers(
+                federation_sources.read_source_layers(entry['atlas']))
+            if entry['layer'] not in [o['name'] for o in offered]:
+                raise ValueError(f"{entry['atlas']} / {entry['layer']} is not a "
+                                 f"published public vector layer")
+        if not changed:
+            return {"status": "success", "unchanged": True, "federate": federate}
+        job = submit_job(config, 'set_federation', layer=layer_name,
+                         action=action, entry=entry)
+        return _started(job, layer=layer_name)
+    return _federation_errors(run, f"federation change {swalename}/{layer_name}")
+
+
 @app.post("/delta_upload/{swalename}")
 async def json_upload(payload: JSONPayload, swalename: str):
     """Store a delta, and apply it when the atlas is free.
@@ -1096,6 +1201,8 @@ async def create_atlas_endpoint(payload: CreateAtlasRequest, request: Request):
     slug = payload.slug.strip()
     if not re.match(r'^[a-zA-Z][a-zA-Z0-9_]*$', slug):
         raise HTTPException(status_code=400, detail="slug must start with a letter and contain only letters, numbers, and underscores")
+    if slug.lower() in atlas_store.RESERVED_SITE_SEGMENTS:
+        raise HTTPException(status_code=400, detail=f"'{slug}' is reserved by the site; choose another name")
     # Existence is a question about S3, not about this machine's disk: a
     # leftover workspace directory would refuse a name that is genuinely free,
     # and an atlas created elsewhere would not be seen at all.

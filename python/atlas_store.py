@@ -283,6 +283,13 @@ RESERVED_ATLAS_SEGMENTS = frozenset({
     'media', 'outlets', 'CURRENT'})
 
 
+# First path segments of the site that are not atlases, so no atlas may take
+# the name. Mirrors RESERVED in infrastructure/cdk/functions/viewer_request.js.
+RESERVED_SITE_SEGMENTS = frozenset({
+    'local', 'api', 'usage', 'templates', 'create', 'create_atlas',
+    'identify_as_scs', 'biochar_atlas_poc', 'shared', 'catalog'})
+
+
 def version_prefix(atlas_name: str, version: str) -> str:
     """Key prefix serving one published version: ``{atlas}/{version}``.
 
@@ -619,6 +626,24 @@ def list_keys(bucket: str, prefix: str, client=None) -> list:
         keys.extend(item['Key'] for item in response.get('Contents', []))
         if not response.get('IsTruncated'):
             return keys
+        token = response.get('NextContinuationToken')
+
+
+def list_prefixes(bucket: str, prefix: str = '', client=None) -> list:
+    """The "directories" directly under a prefix (S3 CommonPrefixes), without
+    their trailing slash: ``list_prefixes(b)`` is every top-level name."""
+    client = client or _s3()
+    found = []
+    token = None
+    while True:
+        kwargs = {'Bucket': bucket, 'Prefix': prefix, 'Delimiter': '/'}
+        if token:
+            kwargs['ContinuationToken'] = token
+        response = client.list_objects_v2(**kwargs)
+        found.extend(p['Prefix'][len(prefix):].rstrip('/')
+                     for p in response.get('CommonPrefixes', []))
+        if not response.get('IsTruncated'):
+            return found
         token = response.get('NextContinuationToken')
 
 

@@ -1,6 +1,6 @@
 # Federation v2: Design Overview
 
-**Status:** design only, nothing built. Assumes the cloud migration is finished. Simplified on purpose; this is not an implementation spec.
+**Status:** mostly design. Built so far (branch `feature/federation-v2-ui`, 2026-12): the site catalog, layer summaries in the STAC documents, and the console's **Federate…** form that edits the `federate` list (see "Choosing sources"). Nothing reads `federate` yet. Simplified on purpose; this is not an implementation spec.
 
 ## The idea
 
@@ -55,6 +55,17 @@ Both sides opt in. Settings sit on the layer entry and are edited in the console
 - **Compatibility:** sources with the same `layer_def` combine directly. Otherwise add `alterations` to the source entry. This is the same block inlets use, run by the same `utils.alter_features` (`canonicalize`, `filter`, `vector_width`). The form may offer only rename at first, but nothing assumes a block is rename-only (#220).
 
 The "With" list shows only atlases that overlap yours.
+
+## Choosing sources (built)
+
+Sources are found from the STAC documents publish already writes. Nothing reads another atlas's config.
+
+- **Site catalog:** `catalog/catalog.json` in the outlets bucket is a STAC Catalog whose children are every published atlas's root Catalog. Each child link carries the atlas's title and bbox (`atlas:bbox`). Every publish rebuilds it from a bucket listing (`federation_sources.update_site_catalog`), so concurrent publishes can't drop an atlas. Backfill or repair it with `scripts/rebuild_site_catalog.py`. `catalog` is reserved as an atlas name.
+- **Layer summaries:** each layer's Collection carries `summaries`, and the atlas root's child link carries the same keys (`federation.SUMMARY_KEYS`: item type, layer type, geometry type, `layer_def`, access). They go there rather than on the Item because a reused Item is never rewritten. One read of an atlas root then lists its layers. For a root published before this change, the listing falls back to the Collection and its newest Item, which give access but not geometry.
+- **What is offered:** public, vector layers whose geometry matches, with same-`layer_def` layers first. This is a stand-in for the source's `share` opt-in (#272). The listing is a convenience; the resolver must check `share` again at read time.
+- **Columns:** the rename rows sample the first 500 features of the source's latest published file, refusing files over 25 MB. `table:columns` on Items would replace this (#273).
+- **Saving:** the console's **Dataset → Federate…** adds or removes one entry through a config-only `set_federation` job (`atlas.set_federation`). The plan in `federation_sources.plan_federate_change` reads a source once per layer and refuses the atlas's own name.
+- **Later:** an `atlas:shares` flag on the site catalog link lets the Atlas list show only atlases that share something. `atlas:bbox` is there for the "overlapping atlases" filter.
 
 ## How a layer is built
 

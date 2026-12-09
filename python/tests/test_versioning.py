@@ -194,6 +194,16 @@ class TestPublishNewVersion(unittest.TestCase):
             publish_new_version(config, version='v1', client=self.client)
         self.assertEqual(self.keys(OUT) + self.keys(PRIV), [])
 
+    def test_publish_lists_the_atlas_in_the_site_catalog(self):
+        """#224: the registry of atlases follows each atlas's root Catalog."""
+        _, result = self.publish()
+        self.assertEqual(result['site_catalog']['status'], 'ok')
+        import federation_sources
+        site = json.loads(self.client.get_object(
+            Bucket=OUT, Key=federation_sources.SITE_CATALOG_KEY)['Body'].read())
+        self.assertEqual([a['id'] for a in federation_sources.atlases_from_site_catalog(site)],
+                         ['testatlas'])
+
     # -- nothing local ----------------------------------------------------
 
     def test_no_version_directory_is_created(self):

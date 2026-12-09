@@ -61,6 +61,9 @@ Layers can be added, restyled, copied and removed from the console:
   shows by default — see [Change a Layer's Style](help/edit_layer_style.md).
 - **Dataset → Copy Layer…** makes an independent copy — see
   [Copy a Layer](help/copy_layer.md).
+- **Dataset → Federate…** lists other atlases' layers this layer will include,
+  and adds or removes one (not yet in use) — see
+  [Federate a Layer](help/federate_layer.md).
 - **Dataset → Clear Layer** empties a layer but keeps it — see
   [Clear a Layer](help/replace_layer.md).
 - **Dataset → Delete Layer…** removes a layer and everything that refers to it,

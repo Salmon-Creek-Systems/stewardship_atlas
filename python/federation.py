@@ -467,13 +467,18 @@ def build_layer_item(atlas_id: str, layer_name: str, version: str,
 
 def build_layer_collection(atlas_id: str, layer: Dict[str, Any],
                            bbox: Dict[str, float], items: List[Dict[str, Any]],
-                           *, catalog_base_url: str = '') -> Dict[str, Any]:
+                           *, catalog_base_url: str = '',
+                           summaries: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """A Collection for one layer, spanning every version of it.
 
     `items` are that layer's Items, oldest first. The temporal extent runs from
     the first publish to the most recent one; the Collection's `version` member
     names the newest, which is what `source_version_from_collection()` already
     reads on the consumer side.
+
+    `summaries` (layers only; see `layer_summaries`) describe the layer as it
+    is *now*. They live here and not only on the Item because a reused Item is
+    never rewritten, while the Collection is rewritten on every publish.
     """
     name = layer['name']
     stac_bbox = _bbox_to_stac(bbox)
@@ -503,10 +508,32 @@ def build_layer_collection(atlas_id: str, layer: Dict[str, Any],
     }
     if items:
         collection['version'] = items[-1]['properties']['version']
+    if summaries:
+        collection['summaries'] = {k: [v] for k, v in summaries.items()}
     for item in items:
         href = item_self_href(item) or f"{catalog_base_url}{name}/{item['id']}.json"
         collection['links'].append({'rel': 'item', 'href': href})
     return collection
+
+
+# Facts about a layer that a consumer needs before it reads any data: what
+# kind of thing it is, and who may see it. Written on the layer's Collection
+# (`summaries`) and on the atlas root's child link, so listing an atlas's
+# layers for federation costs one read, not one per layer.
+SUMMARY_KEYS = ('atlas:item_type', 'atlas:layer_type', 'atlas:geometry_type',
+                'atlas:layer_def', 'atlas:access')
+
+
+def layer_summaries(layer: Dict[str, Any]) -> Dict[str, Any]:
+    """The `SUMMARY_KEYS` for one layer config. Absent values are left out."""
+    out = {
+        'atlas:item_type': 'layer',
+        'atlas:layer_type': classify_layer(layer),
+        'atlas:geometry_type': layer.get('geometry_type'),
+        'atlas:layer_def': layer.get('layer_def'),
+        'atlas:access': layer_access(layer),
+    }
+    return {k: v for k, v in out.items() if v}
 
 
 def build_version_catalog(atlas_id: str, version: str,
@@ -781,13 +808,18 @@ def build_atlas_catalog(atlas_id: str, atlas_description: str,
     written: List[str] = []
     missing: List[str] = []
 
-    def _record(name: str, layer_like: Dict[str, Any], item: Dict[str, Any]):
+    summaries_by_name: Dict[str, Dict[str, Any]] = {}
+
+    def _record(name: str, layer_like: Dict[str, Any], item: Dict[str, Any],
+                summaries: Optional[Dict[str, Any]] = None):
         """Shared tail: the Item joins the version, and its Collection spans
         every version of it."""
         version_items.append(item)
+        if summaries:
+            summaries_by_name[name] = summaries
         collections[name] = build_layer_collection(
             atlas_id, layer_like, bbox, link_version_chain(history.get(name, [])),
-            catalog_base_url=catalog_base_url)
+            catalog_base_url=catalog_base_url, summaries=summaries)
 
     for layer in layers:
         name = layer.get('name')
@@ -831,7 +863,7 @@ def build_atlas_catalog(atlas_id: str, atlas_description: str,
             written.append(name)
 
         layer_items[name] = item
-        _record(name, layer, item)
+        _record(name, layer, item, summaries=layer_summaries(layer))
 
     # Outlets, after the layers: `derived_from` has to name the layer Item this
     # version actually holds, which for a reused layer lives under an older
@@ -900,13 +932,18 @@ def build_atlas_catalog(atlas_id: str, atlas_description: str,
         'type': 'Catalog',
         'id': atlas_id,
         'description': atlas_description,
+        # Not a STAC field (a Catalog has no extent), but the site catalog
+        # needs each atlas's extent without opening a Collection.
+        'atlas:bbox': _bbox_to_stac(bbox),
         'links': [
             {'rel': 'root', 'href': catalog_self},
             {'rel': 'self', 'href': catalog_self},
         ],
     }
     for name in collections:
-        catalog['links'].append({'rel': 'child', 'href': f'./{name}/collection.json'})
+        link = {'rel': 'child', 'href': f'./{name}/collection.json'}
+        link.update(summaries_by_name.get(name, {}))
+        catalog['links'].append(link)
     # One `version-history` link per version, not just this one: the root
     # Catalog is the index that answers "what versions exist", and a link that
     # named only the newest would make every earlier version unreachable from

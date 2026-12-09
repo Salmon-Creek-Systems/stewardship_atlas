@@ -1360,6 +1360,41 @@ def edit_layer(config, layer_name, changes, rebuild=True, run_materialize=True):
     return geojson_path, materialized
 
 
+def set_federation(config, layer_name, action, entry, rebuild=True):
+    """Add or remove one federated source on a layer (#224).
+
+    Edits the layer's ``federate`` list in the source GeoJSON and rebuilds the
+    config, nothing else: no resolver reads the list yet. ``entry`` is
+    ``{atlas, layer, alterations?}``; see ``federation_sources.plan_federate_change``.
+
+    Returns the layer's new ``federate`` list.
+    """
+    import federation_sources
+
+    geojson_path = source_geojson_path(config)
+    if geojson_path is None:
+        raise FileNotFoundError(f"No source GeoJSON for '{config['name']}'.")
+    gj = json.load(open(geojson_path))
+    layers = gj['features'][0]['properties'].get('layers')
+    if not isinstance(layers, dict) or layer_name not in layers:
+        raise ValueError(f"No layer '{layer_name}' in {geojson_path.name}")
+
+    layer_entry = dict(layers[layer_name])
+    federate, changed = federation_sources.plan_federate_change(
+        layer_entry.get('federate'), action, entry, own_atlas=config['name'])
+    if not changed:
+        return federate
+    if federate:
+        layer_entry['federate'] = federate
+    else:
+        layer_entry.pop('federate', None)
+    layers[layer_name] = layer_entry
+    write_source_geojson(geojson_path, gj)
+    if rebuild:
+        build_atlas_from_geojson(geojson_path, config_only=True)
+    return federate
+
+
 def delete_layer_outlets(config, layer_name):
     """Outlets to re-materialize after deleting a layer: the webmaps that showed
     it, and the console/html pages, which list every layer in the config."""

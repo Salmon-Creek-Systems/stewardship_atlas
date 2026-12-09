@@ -130,6 +130,12 @@ def publish_new_version(config, version=None, *, client=None, source=None):
     logger.info(f"STAC documents: {len(documents)} written to "
                 f"s3://{catalog_bucket}/{atlas_store.catalog_prefix(config['name'])}/")
 
+    # The site catalog lists every atlas's root, so it follows the root.
+    # Rebuilt from a listing, and it never fails the publish (#224).
+    import federation_sources
+    site = federation_sources.update_site_catalog(config, client=client)
+    logger.info(f"Site catalog: {site}")
+
     # 4. The version's own copy at {atlas}/{version}/, from the objects and
     #    documents just written. Before the current/ mirror, so a failure here
     #    still leaves the previous version live.
@@ -158,6 +164,7 @@ def publish_new_version(config, version=None, *, client=None, source=None):
         'layers': layer_push,
         'outlet_archive': outlet_push,
         'version_copy': version_copy,
+        'site_catalog': site,
         'published': push,
     }
 

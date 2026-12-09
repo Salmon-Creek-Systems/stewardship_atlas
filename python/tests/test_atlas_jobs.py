@@ -62,7 +62,7 @@ class TestRouting(unittest.TestCase):
         self.assertEqual(jobs.route({}, job), 'box')
 
     def test_layer_changes_run_on_lambda(self):
-        for kind in ('add_layer', 'edit_layer', 'delete_layer'):
+        for kind in ('add_layer', 'edit_layer', 'delete_layer', 'set_federation'):
             self.assertEqual(jobs.route(CONFIG, self.job(kind, layer='roads')), 'lambda')
 
     def test_layer_refresh(self):

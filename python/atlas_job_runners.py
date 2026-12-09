@@ -88,6 +88,15 @@ def run_edit_layer(job, report):
         return f"Layer '{layer}' restyled; rebuilt {', '.join(materialized) or 'nothing'}."
 
 
+def run_set_federation(job, report):
+    import atlas
+    p = job['params']
+    # Config only: nothing reads `federate` yet, so nothing is re-materialized.
+    with _session(job, wanted=asset_inputs.wanted(asset_inputs.ALWAYS)) as session:
+        federate = atlas.set_federation(session.config, p['layer'], p['action'], p['entry'])
+        return f"'{p['layer']}' reads {len(federate)} federated source(s)."
+
+
 def run_delete_layer(job, report):
     import atlas
     layer = job['params']['layer']
@@ -109,6 +118,7 @@ RUNNERS = {
     'add_layer': run_add_layer,
     'edit_layer': run_edit_layer,
     'delete_layer': run_delete_layer,
+    'set_federation': run_set_federation,
     'materialize': run_materialize,
     'refresh_layer': run_refresh_layer,
     'publish': run_publish,

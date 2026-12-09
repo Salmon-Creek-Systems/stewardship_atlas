@@ -72,7 +72,7 @@ test('a bare atlas goes to its published public console', () => {
 });
 
 test('reserved top-level paths are not atlases', () => {
-    for (const uri of ['/local', '/create', '/templates/']) {   // /usage: its own test
+    for (const uri of ['/local', '/create', '/templates/', '/catalog']) {   // /usage: its own test
         // A slashless /local gets rule 8's slash redirect; what matters is
         // that rule 5 never sends a reserved path to an atlas console.
         const r = prod(event(uri));
