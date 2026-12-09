@@ -13,7 +13,8 @@
                     "outlets": [
                         "webmap",
                         "console",
-                        "gazetteer"
+                        "gazetteer",
+                        "overlook"
                     ]
                 },
                 "admin_emails": [
@@ -1628,6 +1629,12 @@
                         "type": "outlet",
                         "name": "console",
                         "config_def": "console"
+                    },
+                    "overlook": {
+                        "type": "outlet",
+                        "name": "overlook",
+                        "config_def": "overlook",
+                        "access": ["public"]
                     },
                     "safe_exits": {
                         "type": "inlet",

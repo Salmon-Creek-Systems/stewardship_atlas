@@ -12,37 +12,38 @@
     <link rel="stylesheet" href="css/overlook.css">
 </head>
 <body>
+    <header class="topbar">
+        <img id="logo" class="topbar-logo" alt="" hidden>
+        <div class="topbar-title">
+            <span class="topbar-name" id="title"></span>
+            <span class="topbar-type">Atlas overview</span>
+        </div>
+        <a class="btn btn-primary topbar-action" href="../webmap/">Open the map</a>
+    </header>
+
     <div id="preview-banner" class="preview-banner" hidden>
         Preview — this is the working copy, not yet published.
     </div>
 
-    <header class="masthead">
-        <img id="logo" class="logo" alt="" hidden>
-        <div>
-            <h1 id="title"></h1>
+    <div class="panel-label">
+        <div class="panel-text">
             <p id="tagline" class="tagline" hidden></p>
-            <p id="asof" class="asof"></p>
+            <section id="about-section" hidden><p id="about"></p></section>
         </div>
-        <nav class="masthead-links">
-            <a href="../webmap/">Open the map</a>
-        </nav>
-    </header>
+        <span id="asof" class="version-badge"></span>
+    </div>
 
     <main>
         <section id="preview-map-section" class="preview-map" hidden>
             <iframe id="preview-map" title="Live map of the atlas" loading="lazy"></iframe>
-            <a id="preview-map-link" class="preview-map-open" href="../webmap/">Open the full map →</a>
-        </section>
-
-        <section id="about-section" class="card" hidden>
-            <p id="about"></p>
+            <a id="preview-map-link" class="btn preview-map-open" href="../webmap/">Open the full map →</a>
         </section>
 
         <section id="headlines" class="tiles" aria-label="Headline numbers"></section>
 
         <div class="columns">
-            <section class="card" id="changes-section">
-                <h2>What changed this release</h2>
+            <section class="block" id="changes-section">
+                <h2 class="uc-heading">What changed this release</h2>
                 <p id="changes-since" class="muted"></p>
                 <ul id="changes" class="changes"></ul>
                 <div id="change-map" class="minimap" role="region" aria-label="Map of changes"></div>
@@ -50,16 +51,16 @@
                 <p id="change-truncated" class="muted" hidden>The map shows a subset of this release's changes.</p>
             </section>
 
-            <section class="card" id="photos-section">
-                <h2>Field photos</h2>
+            <section class="block" id="photos-section">
+                <h2 class="uc-heading">Field photos</h2>
                 <p id="photos-count" class="muted"></p>
                 <div id="photo-map" class="minimap" role="region" aria-label="Map of field photos"></div>
                 <div id="photo-strip" class="photo-strip"></div>
             </section>
         </div>
 
-        <section class="card" id="products-section">
-            <h2>Products</h2>
+        <section class="block" id="products-section">
+            <h2 class="uc-heading">Products</h2>
             <div class="table-wrap">
                 <table class="products">
                     <thead><tr><th>Product</th><th>Who can see it</th><th>Built</th><th>Status</th></tr></thead>
@@ -68,8 +69,8 @@
             </div>
         </section>
 
-        <section class="card" id="involved-section">
-            <h2>Get involved</h2>
+        <section class="block involved-block" id="involved-section">
+            <h2 class="uc-heading">Get involved</h2>
             <ul class="involved">
                 <li id="photo-help">
                     <strong>Send a photo.</strong> Email a geotagged photo to

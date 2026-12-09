@@ -122,7 +122,8 @@ function renderChanges(s, colors) {
     li.appendChild(el('span', { class: 'swatch', style: `background:${colors[g.layer]}` }));
     li.appendChild(el('strong', {}, g.layer.replace(/_/g, ' ')));
     li.appendChild(document.createTextNode(': ' + g.parts.join(', ') + ' '));
-    li.appendChild(el('span', { class: 'dates' }, '· ' + dateRange(g.first, g.last)));
+    const when = dateRange(g.first, g.last);
+    if (when) li.appendChild(el('span', { class: 'dates' }, '· ' + when));
     const srcs = Object.keys(g.sources || {});
     if (srcs.length) li.appendChild(el('span', { class: 'src' }, 'via ' + srcs.join(', ')));
     list.appendChild(li);
