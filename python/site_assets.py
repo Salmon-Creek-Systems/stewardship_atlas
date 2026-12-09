@@ -49,6 +49,9 @@ CREATE_PAGE_CSS = ('map.css', 'shared_controls.css')
 # Scripts every page links by absolute /local/js/ URL.
 SITE_JS = ('auth_link.js',                         # the console's Log in / Log out (console_new.html)
            'shared_utils.js')                      # the create page's Go to parser (create_atlas.html)
+# The site icon (scripts/make_favicon.py). Browsers ask for /favicon.ico and
+# /apple-touch-icon.png at the root; viewer_request.js serves them from /local/.
+FAVICON_FILES = ('favicon.svg', 'favicon.ico', 'apple-touch-icon.png')
 
 
 def site_key(relative_posix: str) -> str:
@@ -113,6 +116,9 @@ def plan_site_assets(repo_root) -> list:
     for name in SITE_JS:
         entries.append({'path': f'js/{name}', 'kind': 'copy',
                         'source': templates / 'js' / name, 'required': True})
+    for name in FAVICON_FILES:
+        entries.append({'path': name, 'kind': 'copy',
+                        'source': templates / 'favicon' / name, 'required': True})
 
     for source in sorted((documents / 'help').glob('*.md')):
         entries.append({'path': f'documents/help/{source.stem}.html',

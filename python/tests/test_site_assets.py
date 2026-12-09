@@ -29,6 +29,9 @@ def fixture_repo(root: Path, manuals=('user_manual',), help_pages=('draw_vector'
     for name in site_assets.SITE_JS:
         (root / 'templates' / 'js' / name).write_text('// js')
     (root / 'templates' / site_assets.LOGO_FILE).write_bytes(b'PNG')
+    (root / 'templates' / 'favicon').mkdir()
+    for name in site_assets.FAVICON_FILES:
+        (root / 'templates' / 'favicon' / name).write_bytes(b'ICON')
     (root / 'templates' / 'login_required.html').write_text('<html>log in</html>')
     (root / 'templates' / 'help.html').write_text(
         '<html><title>{title}</title><body>{content}</body></html>')
@@ -65,6 +68,19 @@ class TestPlan(SiteAssetsTestCase):
         self.assertIn('css/console.css', paths)
         self.assertIn('css/console_new.css', paths)
         self.assertIn(site_assets.LOGO_FILE, paths)
+
+    def test_favicon_files_sit_at_the_site_root(self):
+        # viewer_request.js maps /favicon.ico -> /local/favicon.ico, so these
+        # must be at the root of local/, not in a subdirectory.
+        paths = self.paths()
+        for name in ('favicon.svg', 'favicon.ico', 'apple-touch-icon.png'):
+            self.assertIn(name, paths)
+
+    def test_the_committed_favicon_files_exist(self):
+        repo = Path(__file__).resolve().parents[2]
+        self.assertEqual(site_assets.missing_sources(
+            [e for e in site_assets.plan_site_assets(repo)
+             if e['path'] in site_assets.FAVICON_FILES]), [])
 
     def test_help_markdown_becomes_html_under_documents_help(self):
         self.assertIn('documents/help/draw_vector.html', self.paths())

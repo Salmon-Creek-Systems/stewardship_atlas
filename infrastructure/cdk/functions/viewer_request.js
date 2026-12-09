@@ -7,6 +7,7 @@
 //   3. /                        -> the landing page (local/index.html)
 //      /create                  -> the create page (local/create/index.html)
 //      /usage                   -> /api/usage/index.html (the usage report, scs-admin)
+//      /favicon.ico, /apple-touch-icon.png -> /local/... (browsers ask at the root)
 //   4. /biochar_atlas_poc       -> the ABI demo's biochar page
 //   5. /{atlas} or /{atlas}/    -> that atlas's published public console
 //   6. /{atlas}/CURRENT/...     -> /{atlas}/current/...  (the box's symlink)
@@ -110,6 +111,10 @@ function handler(event) {
     }
     if (uri === '/create' || uri === '/create/') {
         request.uri = '/local/create/index.html';
+        return request;
+    }
+    if (uri === '/favicon.ico' || uri === '/apple-touch-icon.png') {
+        request.uri = '/local' + uri;
         return request;
     }
     if (uri === '/usage' || uri.indexOf('/usage/') === 0) {

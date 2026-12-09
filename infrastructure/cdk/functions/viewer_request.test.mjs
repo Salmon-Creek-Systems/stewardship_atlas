@@ -100,6 +100,13 @@ test('the landing page', () => {
     assert.equal(prod(event('/')).uri, '/local/index.html');
 });
 
+test('the root icons are served from /local/', () => {
+    assert.equal(prod(event('/favicon.ico')).uri, '/local/favicon.ico');
+    assert.equal(prod(event('/apple-touch-icon.png')).uri, '/local/apple-touch-icon.png');
+    assert.equal(staging(event('/favicon.ico', { host: 'd1y2f6bmf8ds3m.cloudfront.net' })).uri,
+                 '/local/favicon.ico');
+});
+
 test('the usage report is served by the API', () => {
     let r = prod(event('/usage'));
     assert.equal(r.statusCode, 302);
