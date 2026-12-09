@@ -140,6 +140,14 @@ class TestCreatePage(SiteAssetsTestCase):
         for path in linked:
             self.assertIn(path, self.paths())
 
+    def test_every_script_the_page_links_is_published(self):
+        import re
+        page = (REPO_ROOT / 'templates' / 'create_atlas.html').read_text()
+        linked = re.findall(r'src="/local/(js/[^"]+)"', page)
+        self.assertIn('js/shared_utils.js', linked)
+        for path in linked:
+            self.assertIn(path, self.paths())
+
     def test_the_page_calls_the_api_on_its_own_origin(self):
         page = (REPO_ROOT / 'templates' / 'create_atlas.html').read_text()
         self.assertIn("const API = '/api';", page)

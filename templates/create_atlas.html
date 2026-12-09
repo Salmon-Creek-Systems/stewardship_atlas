@@ -8,6 +8,8 @@
     <link href='https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css' rel='stylesheet' />
     <link href='/local/css/map.css' rel='stylesheet' />
     <link href='/local/css/shared_controls.css' rel='stylesheet' />
+    <!-- parseDegreesFormat / validateCoordinates: the webmap's Go to parser -->
+    <script src="/local/js/shared_utils.js"></script>
 </head>
 <body>
     <div id="controls">
@@ -29,6 +31,17 @@
             <label>Starter:</label>
             <select id="starter-select" class="input-field"></select>
             <div id="starter-description" style="font-size:12px; color:#666; margin-top:4px;"></div>
+        </div>
+
+        <div class="control-panel">
+            <label for="location-input">Go to:
+                <a href="/local/documents/help/go_to_location.html" target="_blank" title="Help: going to a location" style="font-size:12px;">?</a>
+            </label>
+            <div style="display:flex; gap:4px;">
+                <input type="text" id="location-input" class="input-field" style="flex:1; min-width:0;"
+                       placeholder="40.24, -123.96 · Google Maps link">
+                <button id="go-location-btn" class="button">Go</button>
+            </div>
         </div>
 
         <div class="control-panel view-panel">
@@ -148,6 +161,29 @@
 
     document.getElementById('basemap-select').addEventListener('change', function() {
         map.getSource('basemap').setTiles(BASEMAP_SOURCES[this.value].tiles);
+    });
+
+    // Go to: paste coordinates or a Google Maps link (shortened ones too) and
+    // the map flies there, to draw the area. Same parser as the webmap's Go to
+    // (shared_utils.js); it reads API_URL to resolve shortened links.
+    const API_URL = API;
+    async function goToLocation() {
+        const input = document.getElementById('location-input').value.trim();
+        if (!input) return;
+        const coords = await parseDegreesFormat(input);
+        if (!coords || !validateCoordinates(coords.lat, coords.lng)) {
+            showErrorPopup(`Cannot read a location from "${escapeHtml(input)}".<br><br>Try:<br>` +
+                '• Plain: 39.26, -123.57<br>' +
+                '• Google Maps: a link, including maps.app.goo.gl short links<br>' +
+                '• Degrees: 39°15′36″ N 123°34′12″ W<br>' +
+                '• JSON: {"latitude": 39.26, "longitude": -123.57}');
+            return;
+        }
+        map.flyTo({ center: [coords.lng, coords.lat], zoom: 14 });
+    }
+    document.getElementById('go-location-btn').addEventListener('click', goToLocation);
+    document.getElementById('location-input').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') goToLocation();
     });
 
     // TerraDraw polygon mode — user draws any shape, we extract the bbox
