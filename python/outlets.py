@@ -592,11 +592,19 @@ def webmap_json(config, name, sprite_json=None, edit_layer=None):
 
 def generate_map_page(config, title, map_config_data, output_path, sprite_json=None, page_url=None, default_view='', show_user_location=False, regions_panel=''):
     """Generate the complete HTML page for viewing a map"""
+    html = render_map_page(config, title, map_config_data, sprite_json, page_url=page_url,
+                           default_view=default_view, show_user_location=show_user_location,
+                           regions_panel=regions_panel)
+    with open(output_path, 'w') as f_out:
+        f_out.write(html)
+
+
+def render_map_page(config, title, map_config_data, sprite_json=None, page_url=None, default_view='', show_user_location=False, regions_panel='', offer_lidar_basemap=True):
+    """The webmap page's HTML, from templates/map.html. Also the layer view's (layer_view.py)."""
     # Read template files
     source_root = versioning.atlas_path(config, version='app') 
     with open(source_root / 'templates' / 'map.html', 'r') as f:
         template = f.read()
-    logger.debug(f"About to generate HTML to {output_path}: {template}.")
     
     # Generate JavaScript for dynamic layers
     js_bit = ""
@@ -654,7 +662,8 @@ void await map.loadImage('{im_uri}',
     
     layers_dict = {l['name']: l for l in config['dataswale']['layers']}
     webmap_in_layers = config.get('assets', {}).get('webmap', {}).get('in_layers', [])
-    basemap_is_raster = map_style.has_local_basemap(webmap_in_layers, layers_dict)
+    # The layer view (layer_view.py) has no basemap layer of its own to offer.
+    basemap_is_raster = offer_lidar_basemap and map_style.has_local_basemap(webmap_in_layers, layers_dict)
     lidar_basemap_option = '<option value="basemap">LIDAR Hillshade</option>\n                ' if basemap_is_raster else ''
 
     # Generate QR code if a page URL was supplied
@@ -694,9 +703,7 @@ void await map.loadImage('{im_uri}',
             show_user_location=json.dumps(bool(show_user_location)),
             regions_panel=regions_panel,
             qr_code=qr_code_html)
-
-    with open(output_path, 'w') as f_out:
-      f_out.write(processed_template)
+    return processed_template
 
 
 

@@ -59,6 +59,8 @@ Layers can be added, restyled, copied and removed from the console:
   [Add a Layer](help/add_layer.md).
 - **Alter → Edit Style…** changes colours, labels, icons and whether a layer
   shows by default — see [Change a Layer's Style](help/edit_layer_style.md).
+- **Dataset → View** opens a map of just that layer on a basemap, as it is
+  in staging — see [View One Layer](help/view_layer.md).
 - **Dataset → Copy Layer…** makes an independent copy — see
   [Copy a Layer](help/copy_layer.md).
 - **Dataset → Federate…** lists other atlases' layers this layer will include,

@@ -110,6 +110,18 @@ function renderTiles(s) {
   if (!box.children.length) box.hidden = true;
 }
 
+// The layer view (/api/layer_view/{atlas}/{version}/{layer}) for the version this
+// page is served from: /{atlas}/{version}/outlets/overlook/, so a release's page
+// shows that release's data. Null when the layer isn't published or the path
+// isn't recognized (e.g. the page opened from disk).
+function layerViewHref(atlas, g) {
+  if (!g.viewable || !atlas) return null;
+  const parts = window.location.pathname.split('/');
+  const i = parts.indexOf(atlas);
+  if (i < 0 || parts[i + 2] !== 'outlets' || !parts[i + 1]) return null;
+  return `/api/layer_view/${encodeURIComponent(atlas)}/${encodeURIComponent(parts[i + 1])}/${encodeURIComponent(g.layer)}`;
+}
+
 function renderChanges(s, colors) {
   const since = document.getElementById('changes-since');
   since.textContent = s.since_date ? `Since the release of ${fmtDate(s.since_date)}.` : 'Since the atlas began.';
@@ -124,6 +136,8 @@ function renderChanges(s, colors) {
     li.appendChild(document.createTextNode(': ' + g.parts.join(', ') + ' '));
     const when = dateRange(g.first, g.last);
     if (when) li.appendChild(el('span', { class: 'dates' }, '· ' + when));
+    const view = layerViewHref(s.atlas, g);
+    if (view) li.appendChild(el('a', { class: 'view-link', href: view, title: `Map of just ${g.layer.replace(/_/g, ' ')}` }, 'View'));
     const srcs = Object.keys(g.sources || {});
     if (srcs.length) li.appendChild(el('span', { class: 'src' }, 'via ' + srcs.join(', ')));
     list.appendChild(li);

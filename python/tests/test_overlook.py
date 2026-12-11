@@ -223,6 +223,22 @@ class TestPreviewMap(OverlookFixture):
         self.assertEqual(overlook.outlet_settings(self.config, 'overlook')['map_view'], '?zoom=12')
 
 
+class TestLayerViewLinks(OverlookFixture):
+    def test_only_public_layers_a_published_outlet_serves(self):
+        publics = overlook.public_layers(self.config)
+        # photos is public but no published outlet references it, so current/
+        # doesn't hold it; secret is referenced only by an admin map.
+        self.assertEqual(overlook.viewable_layers(self.config, publics), {'hydrants', 'roads'})
+
+    def test_changes_say_whether_they_can_be_viewed(self):
+        self.write_delta('hydrants', 'webedit__2026-02-01_00-00-00__create.geojson',
+                         [pt(-123.94, 40.04, atlas_id='h3')],
+                         {'source': 'webedit', 'action': 'create', 'base_version': V1})
+        summary, _, _ = overlook.build_summary(self.config, 'overlook')
+        by_layer = {g['layer']: g for g in summary['changes']}
+        self.assertTrue(by_layer['hydrants']['viewable'])
+
+
 class TestGeometry(unittest.TestCase):
     def test_area_of_a_square_km(self):
         # ~1 km square near the equator ≈ 247 acres.

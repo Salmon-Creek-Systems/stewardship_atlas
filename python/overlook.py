@@ -541,6 +541,9 @@ def build_summary(config: Dict[str, Any], outlet_name: str) -> Tuple[Dict[str, A
     entries = scan_changes(config, vector_names, since, settings['bulk_threshold'])
     regen = regenerated_layers(config, publics.keys(), since, {e['layer'] for e in entries})
     changes = summarize_changes(entries, regen)
+    viewable = viewable_layers(config, publics)
+    for g in changes:
+        g['viewable'] = g['layer'] in viewable
     cfeats, truncated = change_features(entries, layer_features, settings['max_change_features'])
     photos = photo_features(layer_features)
 
@@ -578,6 +581,19 @@ def build_summary(config: Dict[str, Any], outlet_name: str) -> Tuple[Dict[str, A
         'preview_map': preview_map(config, settings),
     }
     return summary, cfeats, photos
+
+
+def viewable_layers(config: Dict[str, Any], publics: Dict[str, Dict[str, Any]]) -> set:
+    """Public vector layers a published version serves, so the layer view
+    (layer_view.py, /api/layer_view/...) can load them without a login: only
+    the layers a published outlet references are mirrored to ``current/``."""
+    try:
+        published = set(atlas_store.outlet_layer_names(config))
+    except Exception as exc:  # a config without a cloud allowlist publishes nothing
+        logger.info(f"overlook: no published layers for the layer view ({exc})")
+        return set()
+    return {n for n, l in publics.items()
+            if n in published and l.get('geometry_type') in ('point', 'linestring', 'polygon')}
 
 
 def _atlas_bbox(config) -> Optional[List[float]]:

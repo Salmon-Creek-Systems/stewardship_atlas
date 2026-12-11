@@ -140,6 +140,18 @@ async def enforce(request: Request):
         raise AuthRequired(refusal)
 
 
+def require(request: Request, required: str, atlas: str):
+    """enforce()'s check for a role a handler decides itself (a PUBLIC route
+    whose real requirement depends on what is asked for, e.g. /layer_view)."""
+    if not enabled() or required == atlas_auth.PUBLIC:
+        return
+    claims = session_claims(request)
+    groups = atlas_auth.token_groups(claims) if claims else None
+    refusal = atlas_auth.authorize(required, atlas, groups)
+    if refusal is not None:
+        raise AuthRequired(refusal)
+
+
 # --- Login routes ------------------------------------------------------------
 
 def _callback_url():
