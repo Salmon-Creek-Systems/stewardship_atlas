@@ -52,6 +52,27 @@ h1, h2, p { margin: 0; }
   letter-spacing: 0.1em; color: var(--text-muted);
 }
 .topbar-action { margin-left: auto; }
+/* Log in / Log out (/local/js/auth_link.js) and the version badge
+   (/local/js/version_badge.js), as in console_new.css: right-aligned, with the
+   map button after them. */
+.topbar-auth {
+  margin-left: auto; font-size: 12px; font-weight: 500; color: var(--text-muted);
+  padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.topbar-auth:hover { color: var(--text); text-decoration: none; }
+.topbar-auth[hidden] { display: none; }
+.topbar-version {
+  margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--text-muted);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 2px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.topbar-version + .topbar-auth,
+.topbar-auth:not([hidden]) + .topbar-action,
+.topbar-version ~ .topbar-action { margin-left: 0; }
+.topbar-version-staging { color: var(--amber); background: var(--amber-bg); border-color: #f3e2b0; }
+.topbar-version-older { color: #b91c1c; background: #fff5f5; border-color: #f1c4c4; }
+a.topbar-version-older:hover { text-decoration: underline; }
 
 /* ── Buttons (console .btn) ── */
 .btn {
@@ -65,11 +86,6 @@ h1, h2, p { margin: 0; }
 .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
 .btn-primary:hover { background: var(--blue-hover); border-color: var(--blue-hover); }
 
-.preview-banner {
-  background: var(--amber-bg); color: var(--amber); text-align: center;
-  padding: 6px 16px; font-size: 13px; border-bottom: 1px solid #f3e2b0;
-}
-
 /* ── Tinted band under the bar (console .panel-label) ── */
 .panel-label {
   background: var(--band-bg); border-bottom: 1px solid var(--border-light);
@@ -78,11 +94,7 @@ h1, h2, p { margin: 0; }
 .panel-text { flex: 1; min-width: 240px; max-width: 760px; }
 .tagline { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
 #about { color: var(--text-label); }
-.version-badge {
-  font-family: var(--mono); font-size: 11px; color: var(--text-muted);
-  background: var(--surface-2); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); padding: 2px 7px; margin-left: auto; white-space: nowrap;
-}
+.panel-label[hidden] { display: none; }
 
 main { max-width: 1160px; margin: 0 auto; padding: 20px 24px 8px; display: grid; gap: 24px; }
 

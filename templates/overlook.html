@@ -10,6 +10,8 @@
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
     <link rel="stylesheet" href="css/overlook.css">
+    <script src="/local/js/auth_link.js"></script>
+    <script src="/local/js/version_badge.js"></script>
 </head>
 <body>
     <header class="topbar">
@@ -18,19 +20,15 @@
             <span class="topbar-name" id="title"></span>
             <span class="topbar-type">Atlas overview</span>
         </div>
+        <a class="topbar-auth" data-auth-link hidden></a>
         <a class="btn btn-primary topbar-action" href="../webmap/">Open the map</a>
     </header>
 
-    <div id="preview-banner" class="preview-banner" hidden>
-        Preview — this is the working copy, not yet published.
-    </div>
-
-    <div class="panel-label">
+    <div id="panel-label" class="panel-label" hidden>
         <div class="panel-text">
             <p id="tagline" class="tagline" hidden></p>
             <section id="about-section" hidden><p id="about"></p></section>
         </div>
-        <span id="asof" class="version-badge"></span>
     </div>
 
     <main>

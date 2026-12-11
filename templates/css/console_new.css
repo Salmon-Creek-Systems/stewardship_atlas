@@ -97,6 +97,27 @@ a:hover { text-decoration: underline; }
 .topbar-auth:hover { color: var(--text); text-decoration: none; }
 .topbar-auth[hidden] { display: none; }
 
+/* Which version this page is (/local/js/version_badge.js puts it just left of
+   the Log in / Log out link). Keep in step with overlook.css. */
+.topbar-version {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.topbar-version + .topbar-auth { margin-left: 0; }
+.topbar-version-staging { color: #8a5a00; background: #fff7e0; border-color: #f3e2b0; }
+.topbar-version-older { color: var(--red); background: var(--red-bg); border-color: #f1c4c4; }
+a.topbar-version-older:hover { text-decoration: underline; }
+
 /* ── Main layout ─────────────────────────────────────── */
 
 .layout {

@@ -47,7 +47,8 @@ LANDING_PAGE = 'index.html'                        # key local/index.html
 CREATE_PAGE = 'create/index.html'                  # key local/create/index.html
 CREATE_PAGE_CSS = ('map.css', 'shared_controls.css')
 # Scripts every page links by absolute /local/js/ URL.
-SITE_JS = ('auth_link.js',                         # the console's Log in / Log out (console_new.html)
+SITE_JS = ('auth_link.js',                         # Log in / Log out (console_new.html, overlook.html)
+           'version_badge.js',                     # the top bar's version badge (same pages)
            'shared_utils.js')                      # the create page's Go to parser (create_atlas.html)
 # The site icon (scripts/make_favicon.py). Browsers ask for /favicon.ico and
 # /apple-touch-icon.png at the root; viewer_request.js serves them from /local/.

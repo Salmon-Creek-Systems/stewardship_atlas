@@ -82,11 +82,11 @@ function renderMasthead(s) {
     document.getElementById('about').textContent = s.about;
     document.getElementById('about-section').hidden = false;
   }
-  document.getElementById('asof').textContent = `Data as of ${fmtDate(s.built_at)}`;
+  // The band under the top bar shows only when there is a tagline or an about.
+  // Which version this is (and whether it is the unpublished working copy) is
+  // the top bar's badge, /local/js/version_badge.js.
+  if (s.tagline || s.about) document.getElementById('panel-label').hidden = false;
   document.getElementById('built-at').textContent = fmtDate(s.built_at);
-  // Built in staging and copied on publish: the same file is a preview in one
-  // place and the release in the other, so the page decides by where it is.
-  if (/\/staging\//.test(window.location.pathname)) document.getElementById('preview-banner').hidden = false;
 }
 
 // A live, controls-free copy of the public webmap (its ?embed=1 mode): pan and zoom

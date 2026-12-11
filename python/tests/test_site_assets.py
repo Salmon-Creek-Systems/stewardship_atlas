@@ -183,6 +183,37 @@ class TestAuthLink(SiteAssetsTestCase):
         self.assertIn('data-auth-link hidden', console)
 
 
+class TestVersionBadge(SiteAssetsTestCase):
+    """The top bar's version badge: one site script, loaded by each page with a top bar."""
+
+    PAGES = ('console_new.html', 'overlook.html')
+
+    def test_the_script_is_published(self):
+        self.assertIn('js/version_badge.js', self.paths())
+
+    def test_every_top_bar_page_loads_it_beside_the_auth_link(self):
+        for name in self.PAGES:
+            page = (REPO_ROOT / 'templates' / name).read_text()
+            self.assertIn('<header class="topbar">', page, name)
+            self.assertIn('<script src="/local/js/version_badge.js"></script>', page, name)
+            self.assertIn('<script src="/local/js/auth_link.js"></script>', page, name)
+            self.assertIn('data-auth-link hidden', page, name)
+
+    def test_the_overlook_has_no_version_row_of_its_own(self):
+        page = (REPO_ROOT / 'templates' / 'overlook.html').read_text()
+        script = (REPO_ROOT / 'templates' / 'js' / 'overlook.js').read_text()
+        for gone in ('id="asof"', 'preview-banner'):
+            self.assertNotIn(gone, page)
+        for gone in ("'asof'", "'preview-banner'"):
+            self.assertNotIn(gone, script)
+
+    def test_each_page_styles_the_badge(self):
+        for css in ('console_new.css', 'overlook.css'):
+            text = (REPO_ROOT / 'templates' / 'css' / css).read_text()
+            for cls in ('.topbar-version {', '.topbar-version-staging', '.topbar-version-older'):
+                self.assertIn(cls, text, css)
+
+
 class TestHelpIndex(SiteAssetsTestCase):
     """The index is help_docs' section-grouped one, manuals first."""
 
