@@ -722,6 +722,35 @@ a.topbar-version-older:hover { text-decoration: underline; }
 }
 .palette-name { font-family: var(--mono); font-size: 12px; }
 
+.modal-wide { width: min(580px, 100%); }
+
+/* ── People modal ── */
+.people-list { list-style: none; margin: 12px 0; border-top: 1px solid var(--border-light); }
+.people-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 0; border-bottom: 1px solid var(--border-light);
+}
+.people-who { flex: 1; min-width: 0; }
+.people-name { font-weight: 500; overflow-wrap: anywhere; }
+.people-sub { font-size: 11px; color: var(--text-muted); overflow-wrap: anywhere; }
+.people-tag {
+  display: inline-block; font-size: 10px; font-weight: 500; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--text-muted); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 5px;
+  vertical-align: 1px;
+}
+.people-tag.is-you { color: var(--blue); background: var(--blue-bg); border-color: #c5d5ef; }
+.people-tag.is-invite { color: #8a5a00; background: #fff7e0; border-color: #f3e2b0; }
+.people-role { width: auto; flex: none; }
+.people-add { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border-light); }
+.people-pass { display: flex; gap: 6px; }
+.people-pass .field-input { font-family: var(--mono); }
+@media (max-width: 640px) {
+  .people-row { flex-wrap: wrap; }
+  .people-who { flex-basis: 100%; }
+  #pp-add .field-row { flex-direction: column; gap: 0; }
+}
+
 .modal-status { min-height: 1.2em; margin-top: 12px; color: var(--text-label); }
 .modal-status.is-error { color: var(--red); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

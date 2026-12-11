@@ -74,6 +74,7 @@ The full record is in `documents/cloud_native_plan.md` (Phase 4). These are the 
   - **A new route is admin-only** until it's listed in `atlas_auth.ROUTE_ROLES`.
   - **`scs-admin` is admin on every atlas** (Scot's default unless he says otherwise); an SCS account needs no per-atlas groups.
   - **Webedit always requires a login.** Don't make `delta_upload` or other editing routes public.
+  - **People panel (2026-12-11, `atlas_users.py`, `webapp_people.py`):** an atlas's admins add, remove and re-role its admins and members from the admin console; no super-admin step (Scot). `/people/*` stays out of `ROUTE_ROLES` so it is admin-only. Removing someone only edits that atlas's groups, never deletes the Cognito user. Password accounts get the admin's chosen password as permanent; an add never changes an existing account's password. A Google email with no Cognito user yet becomes an invite in `_people/invites.json` (private bucket), applied in `/auth/callback` only for Google identities (a password user can set their own email), followed by a token refresh so the new groups take effect at once. The last admin can't be removed or demoted. It also creates a `/create` atlas's missing groups (#261).
   - **Sessions last 1 day,** Cognito's ID-token cap.
   - **Tests run with `ATLAS_AUTH=off`** (`tests/conftest.py`).
   - **Live and verified on staging (2026-11-25).** `scripts/cognito_login.sh USER PASS` logs a password user in from the shell for curl checks. Scot uses Google sign-in, not a password account.

@@ -76,6 +76,17 @@
             </div>
         </div>
 
+        <div class="sb-section" id="sb-people-section" hidden>
+            <button class="sb-toggle" aria-expanded="true">
+                <span>People</span>
+                <svg class="chevron" width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <a href="/local/documents/help/manage_people.html" target="_blank" class="help-icon sb-help" title="Help: managing people">?</a>
+            <div class="sb-body">
+                <button class="btn btn-sm btn-full" onclick="openPeopleModal()">Manage people…</button>
+            </div>
+        </div>
+
     </nav>
 
     <!-- Main content -->
@@ -138,6 +149,10 @@
             <button class="btn btn-danger btn-full" id="mobile-reset-btn" onclick="startResetStaging()">Reset Staging</button>
         </div>
         <ul class="mp-list version-list" id="mobile-version-list"></ul>
+    </div>
+    <div id="mobile-people" hidden>
+        <div class="mp-heading">People</div>
+        <button class="btn btn-full" onclick="openPeopleModal()">Manage people…</button>
     </div>
 </div>
 
@@ -313,6 +328,71 @@
     <div class="modal-actions">
       <button onclick="closeDeleteLayerModal()" class="btn btn-sm">Cancel</button>
       <button id="dl-delete" onclick="submitDeleteLayer()" class="btn btn-danger btn-sm" disabled>Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- People modal (administration view): the atlas's admins and members -->
+<div id="people-modal" class="modal-backdrop" hidden>
+  <div class="modal modal-wide" role="dialog" aria-labelledby="pp-title">
+    <div class="modal-head">
+      <h3 id="pp-title" class="modal-title">People</h3>
+      <a href="/local/documents/help/manage_people.html" target="_blank" class="help-icon" title="Help: managing people">?</a>
+    </div>
+    <div class="field-hint">Admins can change this atlas and manage people; members can
+      see its internal pages. A change applies at the person's next sign-in.</div>
+
+    <ul id="pp-list" class="people-list"><li class="field-hint">Loading…</li></ul>
+    <button id="pp-add-open" onclick="ppShowAdd()" class="btn btn-sm">+ Add a person</button>
+
+    <div id="pp-add" class="people-add" hidden>
+      <div class="field-label">Signs in with</div>
+      <div class="seg">
+        <label><input type="radio" name="pp-method" value="google" checked onchange="ppSyncMethod()"> Google account</label>
+        <label><input type="radio" name="pp-method" value="password" onchange="ppSyncMethod()"> Username and password</label>
+      </div>
+
+      <div id="pp-google">
+        <label class="field-label" for="pp-email">Google account email</label>
+        <input id="pp-email" class="field-input" type="email" autocomplete="off" oninput="ppSyncSave()">
+        <div class="field-hint">If they haven't signed in before, they're invited and get access
+          the first time they sign in with this Google account.</div>
+      </div>
+
+      <div id="pp-password" hidden>
+        <div class="field-row">
+          <div class="field-col">
+            <label class="field-label" for="pp-username">Username</label>
+            <input id="pp-username" class="field-input" type="text" autocomplete="off"
+                   autocapitalize="none" spellcheck="false" oninput="ppSyncSave()">
+          </div>
+          <div class="field-col">
+            <label class="field-label" for="pp-pass">Password</label>
+            <div class="people-pass">
+              <input id="pp-pass" class="field-input" type="text" autocomplete="new-password"
+                     spellcheck="false" oninput="ppSyncSave()">
+              <button type="button" class="btn btn-sm" onclick="ppGenerate()">Generate</button>
+            </div>
+          </div>
+        </div>
+        <label class="field-label" for="pp-pemail">Email <span class="field-hint">(optional)</span></label>
+        <input id="pp-pemail" class="field-input" type="email" autocomplete="off">
+        <div class="field-hint">At least 8 characters. Nobody is emailed: give the username and
+          password to the person yourself. For a username that already exists, leave the
+          password empty to give that account access here.</div>
+      </div>
+
+      <label class="field-label" for="pp-role">Role</label>
+      <select id="pp-role" class="field-input">
+        <option value="internal">Member</option>
+        <option value="admin">Admin</option>
+      </select>
+    </div>
+
+    <div id="pp-status" class="modal-status"></div>
+    <div class="modal-actions">
+      <button onclick="closePeopleModal()" class="btn btn-sm">Close</button>
+      <button id="pp-save" onclick="ppSubmitAdd()" class="btn btn-primary btn-sm" hidden disabled>Add</button>
     </div>
   </div>
 </div>
@@ -859,6 +939,212 @@ function openDeleteLayer(layerName) {
         });
 }
 
+// ── People modal (admin): the atlas's admins and members ───────────────
+// Backed by /people/{atlas} (python/webapp_people.py). Every route there
+// needs admin on this atlas, so the panel is shown only in this view.
+var PP_ROLES = {admin: 'Admin', internal: 'Member'};
+
+function ppStatus(message, isError) {
+    var el = document.getElementById('pp-status');
+    el.textContent = message || '';
+    el.className = 'modal-status' + (isError ? ' is-error' : '');
+}
+
+function ppCall(path, body) {
+    var opts = body === undefined ? {} : {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+    return fetch(apiurl + '/people/' + swalename + (path || ''), opts)
+        .then(function(r) { return r.json().catch(function() { return {}; })
+            .then(function(d) { return {ok: r.ok, status: r.status, d: d}; }); })
+        .then(function(res) {
+            if (res.ok) return res.d;
+            if (res.status === 401) {
+                throw new Error(res.d.error === 'forbidden'
+                    ? 'Only this atlas’s admins can manage people.'
+                    : 'Your sign-in has expired. Sign in again and retry.');
+            }
+            var detail = res.d.detail;
+            if (Array.isArray(detail)) detail = detail.map(function(e) { return e.msg; }).join('; ');
+            throw new Error(detail || 'Something went wrong (' + res.status + ').');
+        });
+}
+
+function openPeopleModal() {
+    document.getElementById('pp-list').innerHTML = '<li class="field-hint">Loading…</li>';
+    ppHideAdd();
+    ppStatus('');
+    document.getElementById('people-modal').hidden = false;
+    ppCall().then(ppRender).catch(function(err) {
+        document.getElementById('pp-list').innerHTML = '';
+        ppStatus('Could not load people: ' + err.message, true);
+    });
+}
+
+function closePeopleModal() {
+    document.getElementById('people-modal').hidden = true;
+}
+
+function ppRoleSelect(role, onChange) {
+    var sel = document.createElement('select');
+    sel.className = 'field-input people-role';
+    Object.keys(PP_ROLES).forEach(function(r) {
+        var opt = document.createElement('option');
+        opt.value = r;
+        opt.textContent = PP_ROLES[r];
+        if (r === role) opt.selected = true;
+        sel.appendChild(opt);
+    });
+    sel.onchange = function() { onChange(sel.value, sel, role); };
+    return sel;
+}
+
+function ppRow(primary, secondary, tags, roleSel, removeTitle, onRemove) {
+    var li = document.createElement('li');
+    li.className = 'people-row';
+    var who = document.createElement('div');
+    who.className = 'people-who';
+    var name = document.createElement('div');
+    name.className = 'people-name';
+    name.textContent = primary;
+    tags.forEach(function(t) {
+        var tag = document.createElement('span');
+        tag.className = 'people-tag' + (t.cls ? ' ' + t.cls : '');
+        tag.textContent = t.text;
+        name.appendChild(document.createTextNode(' '));
+        name.appendChild(tag);
+    });
+    who.appendChild(name);
+    if (secondary) {
+        var sub = document.createElement('div');
+        sub.className = 'people-sub';
+        sub.textContent = secondary;
+        who.appendChild(sub);
+    }
+    var x = document.createElement('button');
+    x.className = 'btn btn-sm btn-clear';
+    x.textContent = '✕';
+    x.title = removeTitle;
+    x.setAttribute('aria-label', removeTitle);
+    x.onclick = function() { onRemove(x); };
+    li.appendChild(who);
+    li.appendChild(roleSel);
+    li.appendChild(x);
+    return li;
+}
+
+function ppRender(d) {
+    var list = document.getElementById('pp-list');
+    list.innerHTML = '';
+    (d.people || []).forEach(function(p) {
+        var primary = p.email || p.username;
+        var secondary = p.email && p.sign_in === 'password' ? 'username ' + p.username : '';
+        var tags = [{text: p.sign_in === 'google' ? 'Google' : 'Password'}];
+        if (p.you) tags.push({text: 'you', cls: 'is-you'});
+        var sel = ppRoleSelect(p.role, function(role, s, was) {
+            ppChange('/role', {username: p.username, role: role}, s, was);
+        });
+        list.appendChild(ppRow(primary, secondary, tags, sel, 'Remove from this atlas', function(btn) {
+            if (!confirm('Remove ' + primary + ' from this atlas? Their account stays, '
+                         + 'with any other atlases they are on.')) return;
+            ppChange('/remove', {username: p.username}, btn);
+        }));
+    });
+    (d.invites || []).forEach(function(inv) {
+        var sel = ppRoleSelect(inv.role, function(role, s, was) {
+            ppChange('/role', {email: inv.email, role: role}, s, was);
+        });
+        var since = inv.invited_by ? 'invited by ' + inv.invited_by : 'invited';
+        list.appendChild(ppRow(inv.email, since + ' · hasn’t signed in yet',
+            [{text: 'Invited', cls: 'is-invite'}], sel, 'Cancel this invite', function(btn) {
+                ppChange('/remove', {email: inv.email}, btn);
+            }));
+    });
+    if (!list.children.length) list.innerHTML = '<li class="field-hint">Nobody yet.</li>';
+}
+
+function ppChange(path, body, control, previous) {
+    control.disabled = true;
+    ppStatus('Saving…');
+    ppCall(path, body).then(function(d) { ppRender(d); ppStatus('Saved.'); })
+        .catch(function(err) {
+            control.disabled = false;
+            if (previous !== undefined) control.value = previous;
+            ppStatus(err.message, true);
+        });
+}
+
+function ppMethod() {
+    return document.querySelector('input[name="pp-method"]:checked').value;
+}
+
+function ppShowAdd() {
+    document.getElementById('pp-add').hidden = false;
+    document.getElementById('pp-add-open').hidden = true;
+    document.getElementById('pp-save').hidden = false;
+    ['pp-email', 'pp-username', 'pp-pass', 'pp-pemail'].forEach(function(id) {
+        document.getElementById(id).value = '';
+    });
+    document.getElementById('pp-role').value = 'internal';
+    ppSyncMethod();
+}
+
+function ppHideAdd() {
+    document.getElementById('pp-add').hidden = true;
+    document.getElementById('pp-add-open').hidden = false;
+    document.getElementById('pp-save').hidden = true;
+}
+
+function ppSyncMethod() {
+    var pw = ppMethod() === 'password';
+    document.getElementById('pp-google').hidden = pw;
+    document.getElementById('pp-password').hidden = !pw;
+    document.getElementById(pw ? 'pp-username' : 'pp-email').focus();
+    ppSyncSave();
+}
+
+function ppSyncSave() {
+    var ok = ppMethod() === 'password'
+        ? !!document.getElementById('pp-username').value.trim()
+        : /\S+@\S+\.\S+/.test(document.getElementById('pp-email').value);
+    document.getElementById('pp-save').disabled = !ok;
+}
+
+function ppGenerate() {
+    // No look-alikes (0/O, 1/l/I), so it can be read aloud or copied by hand.
+    var chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    var bytes = new Uint32Array(14);
+    window.crypto.getRandomValues(bytes);
+    var out = '';
+    for (var i = 0; i < bytes.length; i++) out += chars[bytes[i] % chars.length];
+    document.getElementById('pp-pass').value = out;
+    ppSyncSave();
+}
+
+function ppSubmitAdd() {
+    var body = {method: ppMethod(), role: document.getElementById('pp-role').value};
+    if (body.method === 'password') {
+        body.username = document.getElementById('pp-username').value.trim();
+        body.password = document.getElementById('pp-pass').value;
+        body.email = document.getElementById('pp-pemail').value.trim();
+    } else {
+        body.email = document.getElementById('pp-email').value.trim();
+    }
+    var btn = document.getElementById('pp-save');
+    btn.disabled = true;
+    ppStatus('Adding…');
+    ppCall('/add', body).then(function(d) {
+        ppRender(d);
+        ppHideAdd();
+        var r = d.result || {};
+        if (r.invited) ppStatus('Invited ' + r.invited + '. They get access the first time they sign in with Google.');
+        else if (r.created) ppStatus('Created ' + r.username + '. Give them the username and password; they won’t be shown again.');
+        else ppStatus('Added ' + (r.username || '') + '.');
+    }).catch(function(err) {
+        btn.disabled = false;
+        ppStatus(err.message, true);
+    });
+}
+
 // ── Federate modal (Federation v2, #224) ─────────────────
 // Lists the layer's `federate` sources and adds or removes one. The choices
 // come from the published STAC catalogs: atlases from the site catalog, and
@@ -1190,6 +1476,8 @@ function initializePage(data) {
         lbl.textContent = data.panelHeader;
         lbl.style.display = '';
         if (data.consoleType === 'ADMINISTRATION') {
+            document.getElementById('sb-people-section').hidden = false;
+            document.getElementById('mobile-people').hidden = false;
             var plus = document.createElement('button');
             plus.className = 'btn btn-sm panel-add';
             plus.textContent = '+';
@@ -1891,7 +2179,7 @@ function submitAddLayer() {
 
 // Escape closes the modal; a click outside the palette list closes the list.
 document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') closeAddLayerModal();
+    if (e.key === 'Escape') { closeAddLayerModal(); closePeopleModal(); }
 });
 document.addEventListener('click', function(e) {
     var list = document.getElementById('al-palette-list');

@@ -51,6 +51,7 @@ import email_inlet
 import atlas_logs
 from biochar_routes import biochar_router
 import webapp_auth
+import webapp_people
 from fastapi import Depends
 
 # Every route passes webapp_auth.enforce first: a required role per route
@@ -139,6 +140,7 @@ _templates_dir = versioning.atlas_path(local_path='templates', version='app')
 app.mount("/templates", StaticFiles(directory=str(_templates_dir)), name="templates")
 app.include_router(biochar_router)
 app.include_router(webapp_auth.router)
+app.include_router(webapp_people.router)
 
 
 class JSONPayload(BaseModel):

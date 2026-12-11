@@ -158,6 +158,37 @@ def exchange_code(code):
     return response.json()
 
 
+def refresh_tokens(refresh_token):
+    """New tokens from a refresh token: the ID token then carries current groups."""
+    import requests
+    response = requests.post(
+        f"https://{_env('COGNITO_DOMAIN')}/oauth2/token",
+        data={'grant_type': 'refresh_token', 'client_id': _env('USER_POOL_CLIENT_ID'),
+              'refresh_token': refresh_token},
+        headers={'Content-Type': 'application/x-www-form-urlencoded'}, timeout=10)
+    response.raise_for_status()
+    return response.json()
+
+
+def apply_invites(tokens, claims):
+    """Join the atlases a Google user was invited to (atlas_users), and return
+    (id_token, claims) whose groups include them. Never fails a login: on any
+    error the user signs in with the groups they already had."""
+    id_token = tokens.get('id_token')
+    try:
+        import atlas_users
+        if not atlas_users.apply_invites(claims):
+            return id_token, claims
+        fresh = refresh_tokens(tokens['refresh_token']).get('id_token')
+        fresh_claims = verify(fresh)
+        if fresh_claims is not None:
+            return fresh, fresh_claims
+        logger.error("auth: refreshed token after invites did not verify")
+    except Exception as exc:
+        logger.error(f"auth: applying invites failed: {exc}")
+    return id_token, claims
+
+
 def _cookie(response, name, value, path, max_age):
     response.set_cookie(name, value, max_age=max_age, path=path, secure=True,
                         httponly=True, samesite='lax')
@@ -214,6 +245,7 @@ async def auth_callback(request: Request, code: str = None, state: str = None,
     claims = verify(id_token)
     if claims is None:
         return JSONResponse(status_code=502, content={'error': 'login_failed'})
+    id_token, claims = apply_invites(tokens, claims)
 
     max_age = max(0, int(claims['exp'] - time.time()))
     response = RedirectResponse(atlas_auth.safe_next(next_url), status_code=302)
