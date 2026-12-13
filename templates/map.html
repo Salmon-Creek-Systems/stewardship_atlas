@@ -21,7 +21,7 @@
             {qr_code}
             <nav class="header-links">
                 <a href="../console/public/" class="header-link">Home</a>
-                <a href="../3dview/" class="header-link">3D</a>
+                <a href="../3dview/" class="header-link" id="three-d-link" title="3D view from here">3D</a>
                 <a href="/local/documents/user_manual.html#the-web-map" target="_blank" class="header-link" id="help-link" title="Help: using the web map">?</a>
             </nav>
             <button id="nav-collapse-btn" class="nav-collapse-btn" title="Collapse panel">▾</button>
@@ -152,6 +152,7 @@
         const SHOW_USER_LOCATION = {show_user_location};
     </script>
     <script src="js/webmap.js"></script>
+    <script src="js/viewfinder.js"></script>
     <script>
         (function() {{
             var toggle = document.getElementById('qr-toggle');

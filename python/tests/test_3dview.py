@@ -69,7 +69,7 @@ class TestCameraRoute(unittest.TestCase):
         self.assertIn('<h3>Kennedy Fire &amp; Rescue 3D View</h3>', html)
         self.assertIn('<title>Kennedy Fire &amp; Rescue 3D View</title>', html)
         # Every panel gets the web map's collapse toggle.
-        self.assertEqual(html.count('class="panel-collapse-btn"'), 2)
+        self.assertEqual(html.count('class="panel-collapse-btn"'), 3)  # title, view, viewfinder
 
     def test_placeholders_filled(self):
         html = dview.generate_3d_terrain_html(_config(LAYERS))

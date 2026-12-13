@@ -63,6 +63,10 @@ link to your exact camera angle, and on atlases with a route drawn,
 **Animate Camera** flies along it. On some atlases the 3D view needs a login.
 See [3D Terrain View](help/3d_terrain_view.md).
 
+The 3D button opens the view where you are on the map. From there you can aim at
+a peak and see that line of sight back on the web map — see
+[Viewfinder](help/viewfinder.md).
+
 ---
 
 ## Adding Photos from the Field

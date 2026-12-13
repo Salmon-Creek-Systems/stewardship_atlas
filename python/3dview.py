@@ -536,6 +536,268 @@ _ROUTE_JS = """
         }"""
 
 
+
+# ── Viewfinder ───────────────────────────────────────────────────────────────
+# Stand at a point, aim at something on the skyline (a peak, a lookout), and
+# take that sight line back to the 2D web map, where it is drawn as a ray from
+# the point so you can see what it lines up with.
+#
+# * The observer is `v` in the share state ([lat, lng]); the web map's 3D link
+#   sets it from its pin, else from the map centre. With no `v` it is the
+#   view's starting centre.
+# * Hold R and click (or tap Aim, then tap) to cast a ray from the observer
+#   through the clicked ground point. A ray is [bearing°, distance m to the
+#   clicked point]; it is drawn out to RAY_LENGTH_M. Hold O and click to move
+#   the observer (clears the rays).
+# * "Stand here" puts the camera at eye height over the observer, looking
+#   along the current bearing.
+# * "Show on 2D map" opens ../webmap/ with the rays in `vf` (webmap.js draws
+#   them), keeping the web map view the 3D link came from (`w`, its ?s= blob).
+# Nothing is stored: rays live in the URL only.
+_VIEWFINDER_PANEL_HTML = """
+        <div class="panel viewfinder-panel">
+            <div class="panel-head">
+                <button class="panel-collapse-btn" title="Collapse panel">&#x25be;</button>
+                <span class="vf-title">Viewfinder</span>
+                <a href="/local/documents/help/viewfinder.html" target="_blank" class="help-icon" title="Help: viewfinder">?</a>
+            </div>
+            <div class="panel-body">
+                <div class="vf-hint">Hold <kbd>R</kbd> and click a peak to cast a sight line from <span class="vf-dot"></span>.
+                    <kbd>O</kbd>-click moves the observer.</div>
+                <ul id="vf-rays" class="vf-rays"></ul>
+                <div class="vf-buttons">
+                    <button id="vf-aim" title="Cast one sight line with the next tap">Aim</button>
+                    <button id="vf-stand" title="Camera at eye height over the observer">Stand here</button>
+                </div>
+                <div class="vf-buttons">
+                    <button id="vf-2d" class="vf-primary" title="Open the 2D map with these sight lines">Show on 2D map</button>
+                    <button id="vf-clear" title="Remove every sight line">Clear</button>
+                </div>
+            </div>
+        </div>"""
+
+_VIEWFINDER_CSS = """
+        .viewfinder-panel { top: 10px; left: 10px; max-width: 250px; }
+        .viewfinder-panel.collapsed .panel-body { display: none; }
+        .vf-title { font-weight: bold; flex: 1; }
+        .vf-hint { font-size: 12px; color: #333; margin: 6px 0; line-height: 1.4; }
+        .vf-hint kbd { border: 1px solid #999; border-radius: 3px; padding: 0 4px; background: #fff; font-size: 11px; }
+        .vf-dot, .vf-observer { display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+            background: #ff6a00; border: 2px solid #fff; box-shadow: 0 0 0 1px #ff6a00; vertical-align: middle; }
+        .vf-observer { width: 14px; height: 14px; cursor: default; }
+        .vf-rays { list-style: none; margin: 4px 0; padding: 0; font-size: 13px; }
+        .vf-rays li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+        .vf-rays li span { flex: 1; }
+        .vf-rays li button { border: none; background: none; cursor: pointer; color: #888; font-size: 14px; }
+        .vf-buttons { display: flex; gap: 6px; margin-top: 6px; }
+        .vf-buttons button { flex: 1; padding: 4px 6px; cursor: pointer; font-size: 12px;
+            border: 1px solid #ccc; border-radius: 4px; background: #f0f0f0; }
+        .vf-buttons button.vf-primary { background: #ff6a00; border-color: #e05e00; color: #fff; font-weight: bold; }
+        .vf-buttons button.vf-armed { background: #ffe0c8; border-color: #ff6a00; }
+        body.vf-aiming #map canvas { cursor: crosshair !important; }
+        html.embed .viewfinder-panel { display: none !important; }"""
+
+_VIEWFINDER_JS = """
+        // ── Viewfinder (see _VIEWFINDER_PANEL_HTML in 3dview.py) ──
+        const VF_RAY_LENGTH_M = 50000;
+        const VF_EYE_HEIGHT_M = 20;      // above the ground: clears most trees and roofs
+        const vf = { observer: null, rays: [], webmapState: null, mode: null, armed: false, marker: null };
+
+        function vfDestination(lng, lat, bearingDeg, distM) {
+            const R = 6371008.8, d = distM / R, b = bearingDeg * Math.PI / 180;
+            const p1 = lat * Math.PI / 180, l1 = lng * Math.PI / 180;
+            const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
+            const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+            return [((l2 * 180 / Math.PI) + 540) % 360 - 180, p2 * 180 / Math.PI];
+        }
+        function vfBearing(a, b) {   // [lng, lat] -> [lng, lat], degrees clockwise from north
+            const p1 = a[1] * Math.PI / 180, p2 = b[1] * Math.PI / 180, dl = (b[0] - a[0]) * Math.PI / 180;
+            const y = Math.sin(dl) * Math.cos(p2);
+            const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+            return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+        }
+        function vfDistance(a, b) {
+            const R = 6371008.8, p1 = a[1] * Math.PI / 180, p2 = b[1] * Math.PI / 180;
+            const dp = p2 - p1, dl = (b[0] - a[0]) * Math.PI / 180;
+            const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+            return 2 * R * Math.asin(Math.sqrt(h));
+        }
+        function vfCompass(b) {
+            return ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(b / 22.5) % 16];
+        }
+        function vfDistLabel(m) {
+            const mi = m / 1609.344;
+            return mi < 0.2 ? Math.round(m * 3.28084) + ' ft' : mi.toFixed(mi < 10 ? 1 : 0) + ' mi';
+        }
+
+        function vfFeatures(preview) {
+            const feats = [];
+            if (!vf.observer) return feats;
+            const o = vf.observer;
+            const rays = vf.rays.map((r, i) => ({ b: r[0], d: r[1], i: i + 1 }));
+            if (preview) rays.push({ b: preview[0], d: preview[1], i: 0, preview: true });
+            rays.forEach(r => {
+                feats.push({ type: 'Feature', properties: { kind: r.preview ? 'preview' : 'ray', n: r.i },
+                             geometry: { type: 'LineString', coordinates: [o, vfDestination(o[0], o[1], r.b, VF_RAY_LENGTH_M)] } });
+                feats.push({ type: 'Feature', properties: { kind: r.preview ? 'preview-target' : 'target', n: r.i },
+                             geometry: { type: 'Point', coordinates: vfDestination(o[0], o[1], r.b, r.d) } });
+            });
+            return feats;
+        }
+        function vfRedraw(preview) {
+            const src = map.getSource('viewfinder');
+            if (src) src.setData({ type: 'FeatureCollection', features: vfFeatures(preview) });
+        }
+        function vfRenderList() {
+            const ul = document.getElementById('vf-rays');
+            ul.innerHTML = '';
+            vf.rays.forEach((r, i) => {
+                const li = document.createElement('li');
+                const s = document.createElement('span');
+                s.textContent = `${i + 1}. ${Math.round(r[0])}° ${vfCompass(r[0])} · aimed ${vfDistLabel(r[1])} out`;
+                const x = document.createElement('button');
+                x.textContent = '×';
+                x.title = 'Remove this sight line';
+                x.onclick = () => { vf.rays.splice(i, 1); vfRenderList(); vfRedraw(); };
+                li.append(s, x);
+                ul.appendChild(li);
+            });
+            document.getElementById('vf-2d').disabled = !vf.rays.length;
+        }
+        function vfSetObserver(lngLat, keepRays) {
+            vf.observer = [lngLat[0], lngLat[1]];
+            if (!keepRays) vf.rays = [];
+            if (!vf.marker) {
+                const el = document.createElement('div');
+                el.className = 'vf-observer';
+                el.title = 'Observer: sight lines start here';
+                vf.marker = new maplibregl.Marker({ element: el }).setLngLat(vf.observer).addTo(map);
+            } else {
+                vf.marker.setLngLat(vf.observer);
+            }
+            vfRenderList();
+            vfRedraw();
+        }
+        function vfAimAt(lngLat) {
+            const t = [lngLat.lng, lngLat.lat];
+            return [vfBearing(vf.observer, t), vfDistance(vf.observer, t)];
+        }
+
+        // Camera at eye height over the observer, looking along the current bearing.
+        function vfStandHere() {
+            if (!vf.observer) return;
+            const o = vf.observer;
+            const ahead = vfDestination(o[0], o[1], map.getBearing(), 3000);
+            const g = map.queryTerrainElevation(o) || 0;
+            const ga = map.queryTerrainElevation(ahead);
+            const cam = map.calculateCameraOptionsFromTo(
+                maplibregl.LngLat.convert(o), g + VF_EYE_HEIGHT_M,
+                maplibregl.LngLat.convert(ahead), ga === null ? g : ga);
+            map.easeTo({ ...cam, duration: 1500 });
+        }
+
+        function vfWebmapHref() {
+            let w = {};
+            if (vf.webmapState) { try { w = JSON.parse(atob(vf.webmapState)) || {}; } catch (e) { w = {}; } }
+            const o = vf.observer;
+            w.a = +o[1].toFixed(6); w.o = +o[0].toFixed(6);
+            if (typeof w.z !== 'number') w.z = 14;
+            delete w.p;   // the observer is drawn by the sight lines themselves
+            const rays = { o: [+o[1].toFixed(6), +o[0].toFixed(6)],
+                           y: vf.rays.map(r => [+r[0].toFixed(2), Math.round(r[1])]) };
+            return `../webmap/?s=${encodeURIComponent(btoa(JSON.stringify(w)))}&vf=${encodeURIComponent(btoa(JSON.stringify(rays)))}`;
+        }
+        // For the Share button (buildShareUrl): the sight lines travel with a shared 3D view.
+        function viewfinderShareState() {
+            if (!vf.observer) return {};
+            const out = { v: [+vf.observer[1].toFixed(6), +vf.observer[0].toFixed(6)] };
+            if (vf.rays.length) out.y = vf.rays.map(r => [+r[0].toFixed(2), Math.round(r[1])]);
+            if (vf.webmapState) out.w = vf.webmapState;
+            return out;
+        }
+
+        function vfSetMode(mode) {
+            vf.mode = mode;
+            document.body.classList.toggle('vf-aiming', !!mode || vf.armed);
+            if (!mode && !vf.armed) vfRedraw();
+        }
+        document.addEventListener('keydown', e => {
+            if (e.target.closest && e.target.closest('input, select, textarea')) return;
+            if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+            const k = e.key.toLowerCase();
+            if (k === 'r') vfSetMode('ray');
+            else if (k === 'o') vfSetMode('observer');
+            else if (k === 'escape') { vf.armed = false; document.getElementById('vf-aim').classList.remove('vf-armed'); vfSetMode(null); }
+        });
+        document.addEventListener('keyup', e => {
+            const k = e.key.toLowerCase();
+            if ((k === 'r' && vf.mode === 'ray') || (k === 'o' && vf.mode === 'observer')) vfSetMode(null);
+        });
+        window.addEventListener('blur', () => vfSetMode(null));
+
+        function initViewfinder(st) {
+            map.addSource('viewfinder', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+            map.addLayer({ id: 'vf-ray-casing', type: 'line', source: 'viewfinder',
+                filter: ['==', ['get', 'kind'], 'ray'],
+                layout: { 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-width': 6, 'line-opacity': 0.8 } });
+            map.addLayer({ id: 'vf-ray', type: 'line', source: 'viewfinder',
+                filter: ['in', ['get', 'kind'], ['literal', ['ray', 'preview']]],
+                layout: { 'line-cap': 'round' },
+                paint: { 'line-color': '#ff6a00', 'line-width': 3,
+                         'line-dasharray': ['case', ['==', ['get', 'kind'], 'preview'], ['literal', [2, 2]], ['literal', [1, 0]]] } });
+            map.addLayer({ id: 'vf-target', type: 'circle', source: 'viewfinder',
+                filter: ['in', ['get', 'kind'], ['literal', ['target', 'preview-target']]],
+                paint: { 'circle-radius': 6, 'circle-color': '#ff6a00', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+
+            vf.webmapState = (st && typeof st.w === 'string') ? st.w : null;
+            const v = st && Array.isArray(st.v) ? [st.v[1], st.v[0]] : null;
+            const c = map.getCenter();
+            vfSetObserver(v || [c.lng, c.lat]);
+            if (st && Array.isArray(st.y)) {
+                vf.rays = st.y.filter(r => Array.isArray(r) && r.length === 2).map(r => [+r[0], +r[1]]);
+                vfRenderList();
+                vfRedraw();
+            }
+
+            map.on('mousemove', e => {
+                if (vf.mode === 'ray' || vf.armed) vfRedraw(vfAimAt(e.lngLat));
+            });
+            map.on('click', e => {
+                if (vf.mode === 'observer') { vfSetObserver([e.lngLat.lng, e.lngLat.lat]); return; }
+                if (vf.mode === 'ray' || vf.armed) {
+                    vf.rays.push(vfAimAt(e.lngLat));
+                    if (vf.armed) { vf.armed = false; document.getElementById('vf-aim').classList.remove('vf-armed'); vfSetMode(vf.mode); }
+                    vfRenderList();
+                    vfRedraw();
+                }
+            });
+            document.getElementById('vf-aim').onclick = (e) => {
+                vf.armed = !vf.armed;
+                e.target.classList.toggle('vf-armed', vf.armed);
+                vfSetMode(vf.mode);
+            };
+            document.getElementById('vf-stand').onclick = vfStandHere;
+            document.getElementById('vf-clear').onclick = () => { vf.rays = []; vfRenderList(); vfRedraw(); };
+            document.getElementById('vf-2d').onclick = () => { window.location.href = vfWebmapHref(); };
+            // A web map pin arrives as `v` with `stand` set: open at eye level there,
+            // once the terrain under the observer has loaded (standing on a missing
+            // tile would put the camera at sea level, inside the hill). Given up if
+            // the viewer moves the map first, so it never yanks the view away.
+            if (st && st.stand) {
+                let tries = 0, moved = false;
+                map.once('dragstart', () => { moved = true; });
+                map.once('wheel', () => { moved = true; });
+                const tryStand = () => {
+                    if (moved || BARE_MODE) return;
+                    if (map.queryTerrainElevation(vf.observer) !== null) { vfStandHere(); return; }
+                    if (++tries < 30) setTimeout(tryStand, 500);
+                };
+                tryStand();
+            }
+        }"""
+
+
+
 def generate_3d_terrain_html(config: Dict[str, Any]) -> str:
     """
     Generate a 3D terrain HTML page using MapLibre GL JS with AWS Open Data terrain.
@@ -626,7 +888,7 @@ def generate_3d_terrain_html(config: Dict[str, Any]) -> str:
         }
 
         function encode3DState(s) { return btoa(JSON.stringify(s)); }
-        function decode3DState(s) { try { return JSON.parse(atob(s)); } catch (e) { return null; } }
+        function decode3DState(s) { try { return JSON.parse(atob(s.replace(/ /g, '+'))); } catch (e) { return null; } }
 
         function showSuccessNotification(message, duration = 2000) {
             const n = document.createElement('div');
@@ -653,6 +915,7 @@ def generate_3d_terrain_html(config: Dict[str, Any]) -> str:
                 l: layers,
             };
             if (typeof routeShareState === 'function') Object.assign(state, routeShareState());
+            if (typeof viewfinderShareState === 'function') Object.assign(state, viewfinderShareState());
             return `https://${window.location.hostname}${window.location.pathname}?s=${encode3DState(state)}`;
         }
 
@@ -675,7 +938,7 @@ def generate_3d_terrain_html(config: Dict[str, Any]) -> str:
 
             const st = decode3DState(new URLSearchParams(window.location.search).get('s'));
             if (typeof initRouteFromUrl === 'function' && !BARE_MODE) initRouteFromUrl(st);
-            if (!st) return;
+            if (!st) { initViewfinder(null); return; }
             if (typeof st.a === 'number' && typeof st.o === 'number') map.setCenter([st.o, st.a]);
             if (typeof st.z === 'number') map.setZoom(st.z);
             if (typeof st.t === 'number') map.setPitch(st.t);
@@ -698,6 +961,8 @@ def generate_3d_terrain_html(config: Dict[str, Any]) -> str:
                     });
                 });
             }
+            // After the camera is set, so a view with no `v` takes its centre as the observer.
+            initViewfinder(st);
         });
 
         // Registered after the state handler, so this idle comes after the camera,
@@ -919,6 +1184,7 @@ def generate_3d_terrain_html(config: Dict[str, Any]) -> str:
         .back-link:hover {{
             background: rgba(255, 255, 255, 1);
         }}
+        /* Viewfinder */{_VIEWFINDER_CSS}
         /* Embed mode (?embed=1): only the map and its navigation buttons stay. */
         html.embed .panel,
         html.embed .back-link {{
@@ -940,7 +1206,7 @@ def generate_3d_terrain_html(config: Dict[str, Any]) -> str:
             </div>
         </div>
 
-        {view_panel_html}
+        {view_panel_html}{_VIEWFINDER_PANEL_HTML}
 
         <a href="#" onclick="history.back(); return false;" class="back-link">&larr; Back</a>
     </div>
@@ -1010,6 +1276,7 @@ def generate_3d_terrain_html(config: Dict[str, Any]) -> str:
             pitchValue.textContent = Math.round(pitch) + '°';
         }});
         {route_js}
+        {_VIEWFINDER_JS}
         {interaction_js}
         map.on('load', () => {{
             console.log('3D Terrain map loaded — atlas: {atlas_name}');

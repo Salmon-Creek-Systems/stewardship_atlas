@@ -73,7 +73,8 @@ function encodeMapState(lat, lng, zoom, basemap, layers, isPoint = false) {
     return btoa(JSON.stringify(state));
 }
 function decodeMapState(s) {
-    try { return JSON.parse(atob(s)); } catch(e) { return null; }
+    // A '+' in base64 reads back as a space from an unescaped query string.
+    try { return JSON.parse(atob(s.replace(/ /g, '+'))); } catch(e) { return null; }
 }
 
 // Function to add a marker at specified coordinates
@@ -91,6 +92,9 @@ function addLocationMarker(lat, lng) {
         box-shadow: 0 2px 8px rgba(0,0,0,0.3);
     `;
     
+    // The map's defined location: the 3D link opens standing here (viewfinder.js)
+    window.webmapPin = {lat: Number(lat), lng: Number(lng)};
+
     // Add the marker to the map
     new maplibregl.Marker(markerEl)
         .setLngLat([lng, lat])
@@ -638,7 +642,9 @@ map.on('load', async () => {
             }
         }
         const state = encodeMapState(lngLat.lat, lngLat.lng, map.getZoom(), basemap, visibleLayers, isPoint);
-        return `https://${window.location.hostname}${window.location.pathname}?s=${state}`;
+        // Viewfinder sight lines on the map go along with the link (viewfinder.js)
+        const vf = window.viewfinderParam ? `&vf=${encodeURIComponent(window.viewfinderParam)}` : '';
+        return `https://${window.location.hostname}${window.location.pathname}?s=${state}${vf}`;
     }
 
     function renderShareText() {
