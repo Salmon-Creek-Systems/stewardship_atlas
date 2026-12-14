@@ -75,7 +75,7 @@ A Stewardship Atlas supports three simple "levels" of access to and control of d
 * Internal: authenticated users can view this, but not change it. "Read Only"
 * Admin: only specific users can access. Can edit the data seen by the other two access classes, release new versions of the data, and generate new output artifacts. "Read/Write Access"
 
-Users log in with Cognito (Google sign-in, or a password account). What a user can see and do on an atlas comes from their groups: `{atlas}-admin`, `{atlas}-internal`, or `scs-admin` for every atlas. Adding a user is a group edit in Cognito (see [infrastructure/cdk/README.md](../infrastructure/cdk/README.md)); there's no user-management page yet.
+Users log in with Cognito (Google sign-in, or a password account). What a user can see and do on an atlas comes from their groups: `{atlas}-admin`, `{atlas}-internal`, or `scs-admin` for every atlas. An atlas's admins add, remove and change people from the Admin Console's **People** panel ([Manage People](help/manage_people.md); `python/atlas_users.py`, routes in `python/webapp_people.py`). A Google account that hasn't signed in yet is a pending invite in `_people/invites.json` in the private bucket, applied by the login callback on their first Google sign-in. The CLI route in [infrastructure/cdk/README.md](../infrastructure/cdk/README.md) still works.
 
 ## Viewing Data
 

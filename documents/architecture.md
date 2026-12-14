@@ -201,7 +201,9 @@ flowchart TB
 - **The API** checks a role per route (`atlas_auth.ROUTE_ROLES`); an unlisted
   route is admin-only. Failures are 401, never 403.
 - **Users** are Cognito users in `{atlas}-admin` / `{atlas}-internal` groups,
-  or `scs-admin` for every atlas. Adding one is a group edit, not a deploy.
+  or `scs-admin` for every atlas. Atlas admins manage them from the console's
+  People panel (`atlas_users.py`); Google invites wait in
+  `_people/invites.json` in the private bucket until a first sign-in.
 - **Leftovers:** the code still writes `.htpasswd` files and `roles/` JSON
   (`atlas.add_htpasswds`). They were for the box's nginx and do nothing now.
 

@@ -61,6 +61,9 @@ ROUTE_ROLES = {
     '/create': PUBLIC,
     '/create-preview': PUBLIC,
     '/create-starters': PUBLIC,
+    # The handler raises it to INTERNAL unless the layer is public and the
+    # version published (layer_view.required_role).
+    '/layer_view/{swalename}/{version}/{layer}': PUBLIC,
     '/api/biochar/suitability': PUBLIC,
     '/api/biochar/ssurgo_point': PUBLIC,
     '/api/biochar/landscape': PUBLIC,

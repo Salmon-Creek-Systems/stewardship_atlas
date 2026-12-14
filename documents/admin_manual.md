@@ -59,6 +59,8 @@ Layers can be added, restyled, copied and removed from the console:
   [Add a Layer](help/add_layer.md).
 - **Alter → Edit Style…** changes colours, labels, icons and whether a layer
   shows by default — see [Change a Layer's Style](help/edit_layer_style.md).
+- **Dataset → View** opens a map of just that layer on a basemap, as it is
+  in staging — see [View One Layer](help/view_layer.md).
 - **Dataset → Copy Layer…** makes an independent copy — see
   [Copy a Layer](help/copy_layer.md).
 - **Dataset → Federate…** lists other atlases' layers this layer will include,
@@ -104,6 +106,15 @@ When staging looks right, **Publish** (in **Versions**) freezes it as a
 permanent, shareable version. **Rollback** points viewers back at the previous
 version; **Reset Staging** throws away staging changes and starts again from the
 current version. See [Publish a New Version](help/publish_version.md).
+
+---
+
+## People
+
+Admins decide who else can sign in to the atlas, as an admin or a member, from
+**People → Manage people…** in the Admin Console. People sign in with a Google
+account or with a username and password you set. See
+[Manage People](help/manage_people.md).
 
 ---
 

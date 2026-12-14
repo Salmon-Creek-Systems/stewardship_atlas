@@ -799,6 +799,24 @@ class AtlasCloudStack(Stack):
         )
 
         api_fn.add_environment("USER_POOL_ID", user_pool.user_pool_id)
+        # The admin console's People panel (python/atlas_users.py): list an
+        # atlas's groups, add and remove members, create password accounts and
+        # the groups of a /create atlas (#261). No delete: a person can be on
+        # several atlases, so removing one only edits group membership.
+        api_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=[
+                "cognito-idp:ListUsers",
+                "cognito-idp:ListUsersInGroup",
+                "cognito-idp:AdminGetUser",
+                "cognito-idp:AdminListGroupsForUser",
+                "cognito-idp:AdminAddUserToGroup",
+                "cognito-idp:AdminRemoveUserFromGroup",
+                "cognito-idp:AdminCreateUser",
+                "cognito-idp:AdminSetUserPassword",
+                "cognito-idp:CreateGroup",
+            ],
+            resources=[user_pool.user_pool_arn],
+        ))
         api_fn.add_environment("USER_POOL_CLIENT_ID", web_client.user_pool_client_id)
         api_fn.add_environment(
             "COGNITO_DOMAIN", f"{cognito_domain_prefix}.auth.{self.region}.amazoncognito.com")
