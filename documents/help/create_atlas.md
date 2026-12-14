@@ -17,6 +17,23 @@ neighbourhood, a parcel, a preserve, a field trip.
 4. Click **Create Atlas** and wait while it's built (progress is shown). You'll
    be taken to the atlas's console when it's ready.
 
+## Starting from an invite link
+
+If Salmon Creek Systems sent you an invite link, open it: the page walks you
+through four numbered steps on the left.
+
+1. **Name your atlas.** Keep the Atlas ID short and simple.
+2. **Sign in** with Google, or make a username and password and then sign in
+   with it. This account becomes your atlas's admin.
+3. **Fill in the onboarding form.** It opens with your Atlas ID filled in; leave
+   that as it is. When you've submitted it, click **I've submitted it**. The
+   form can take a minute to arrive. Once it's received, the name can't change.
+4. **Mark your area, pick a starter and click Build my atlas.** When it's ready
+   you're taken to your atlas's admin console, where you can add your own
+   people ([Manage people](manage_people.md)).
+
+An invite builds one atlas. If yours has expired, ask for a new one.
+
 ## What you get
 
 - A web map, edit pages and a console

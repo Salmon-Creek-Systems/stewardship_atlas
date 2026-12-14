@@ -240,6 +240,12 @@ def add_password_user(client, pool, atlas, role, username, password='', email=''
                               'empty to give that existing account access, or pick another name.', 409)
         set_role(client, pool, atlas, existing['Username'], role)
         return {'username': existing['Username'], 'created': False}
+    _create_account(client, pool, username, password, email)
+    set_role(client, pool, atlas, username, role)
+    return {'username': username, 'created': True}
+
+
+def _create_account(client, pool, username, password, email):
     if len(password or '') < MIN_PASSWORD:
         raise PeopleError(f'Passwords need at least {MIN_PASSWORD} characters.')
     attributes = [{'Name': 'email', 'Value': email},
@@ -250,8 +256,19 @@ def add_password_user(client, pool, atlas, role, username, password='', email=''
     # password, not a one-time one (the shared-login model, see the pool).
     client.admin_set_user_password(UserPoolId=pool, Username=username,
                                    Password=password, Permanent=True)
-    set_role(client, pool, atlas, username, role)
-    return {'username': username, 'created': True}
+
+
+def create_password_account(client, pool, username, password, email=''):
+    """A new password account in no group (onboarding: the partner signs up
+    before their atlas exists). An existing username is refused, never reused."""
+    username = (username or '').strip()
+    if not USERNAME_RE.match(username) or FEDERATED_PREFIX_RE.match(username):
+        raise PeopleError('Usernames are 2–64 letters, numbers and . _ @ + -')
+    email = normalize_email(email) if (email or '').strip() else ''
+    if _get_user(client, pool, username) is not None:
+        raise PeopleError(f'The username {username} is taken. Pick another.', 409)
+    _create_account(client, pool, username, password, email)
+    return username
 
 
 def add_google_user(client, pool, atlas, role, email, invited_by='', s3=None, bucket=None):

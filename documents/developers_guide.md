@@ -358,6 +358,34 @@ A new atlas can be created entirely through the web interface — no server acce
 
 **Access:** a new atlas has no users yet. Add people to its `{slug}-admin` and `{slug}-internal` Cognito groups, and add the atlas to `config_checks.ACTIVE_ATLASES` so its groups are created by the next deploy.
 
+### Onboarding a New Partner (invite links)
+
+Plain `/create` is for SCS (scs-admin). A new partner gets an **invite link** instead, and sets up their own atlas with it (`python/onboarding.py`, `python/webapp_onboarding.py`).
+
+1. **Make an invite** (an scs-admin, with the `atlas` profile):
+
+   ```bash
+   .venv/bin/python3 scripts/make_invite.py --env prod "Ridge Fire Safe Council" --email pat@example.org
+   ```
+
+   It prints `https://fireatlas.org/create?invite=…`. Send that to the partner. An invite builds one atlas, then it is used; it expires after 30 days (`--days`). `--list` shows every invite and what it built. An scs-admin can also `POST /api/onboarding/invites` `{partner, email, days}`.
+2. **The partner follows the link.** The create page becomes a four-step wizard:
+   1. Name the atlas (the Atlas ID is its address and email).
+   2. Sign in: Google, or make a username and password (one per invite, never an existing username), then sign in with it.
+   3. Fill in the partner onboarding Google Form, shown in the page and prefilled with the Atlas ID. The page checks the form's response sheet for a row with that Atlas ID, and then locks the name.
+   4. Draw the area, pick a starter, and click **Build my atlas**.
+3. **The build** (`POST /api/onboarding/create/{token}`) needs the login, an open invite and the form row. It queues the ordinary `create_atlas` job, creates the atlas's Cognito groups and puts the partner in `{slug}-admin`, then marks the invite used. The partner lands on the admin console and can add their own people from the People panel.
+
+**Form setup** (`configuration/onboarding.json`, in the API image, so a change needs a deploy):
+
+- `form_url`: the form's `…/viewform` link.
+- `prefill`: the `entry.N` ids for `atlas_id`, `atlas_name` and `email`, taken from the form's ⋮ → *Get pre-filled link*. A null entry isn't prefilled.
+- The form needs a short-answer **Atlas ID** question (`atlas_id_column` is its header in the response sheet).
+- `response_sheet_id`: the form's linked response spreadsheet, shared as Viewer with the gspread service account (the `scs-scvfd` project's).
+- `require_form: false` skips the response check; for testing only.
+
+The form stays the form: responses live in its sheet, nothing is copied into the atlas.
+
 ---
 
 ### Batch-Ingesting Photos from S3

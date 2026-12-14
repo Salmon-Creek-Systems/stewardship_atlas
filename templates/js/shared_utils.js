@@ -1,11 +1,13 @@
 // Auth (cloud, task 6): every API auth failure is a 401. "login_required" goes
 // to the login page and comes back here; "forbidden" (logged in, lacking the
 // role) just says so. Harmless where the API never sends 401s (the box).
+// `{loginRedirect: false}` in a fetch's init opts out, for a page that only
+// asks whether you're signed in (the onboarding wizard's /api/me).
 (function () {
     const realFetch = window.fetch.bind(window);
     window.fetch = async function (input, init) {
         const response = await realFetch(input, init);
-        if (response.status === 401) {
+        if (response.status === 401 && !(init && init.loginRedirect === false)) {
             let body = null;
             try { body = await response.clone().json(); } catch (e) { /* not ours */ }
             if (body && body.error === 'login_required') {

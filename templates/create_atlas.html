@@ -10,6 +10,19 @@
     <link href='/local/css/shared_controls.css' rel='stylesheet' />
     <!-- parseDegreesFormat / validateCoordinates: the webmap's Go to parser -->
     <script src="/local/js/shared_utils.js"></script>
+    <style>
+        .onboard-step { font-weight: bold; font-size: 13px; margin-bottom: 6px; color: #2a6; }
+        .onboard-hint { font-size: 12px; color: #666; margin-top: 4px; }
+        .onboard-error { color: #c00; font-size: 12px; margin-top: 6px; }
+        .onboard-ok { color: #2a6; }
+        #onboard-form-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000;
+                              display: flex; align-items: center; justify-content: center; }
+        .onboard-modal-box { background: #fff; width: min(760px, 100vw - 16px); height: min(90vh, 100vh - 16px);
+                             display: flex; flex-direction: column; border-radius: 6px; overflow: hidden; }
+        .onboard-modal-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+                             padding: 6px 10px; border-bottom: 1px solid #ddd; font-size: 14px; flex-wrap: wrap; }
+        #onboard-form-frame { flex: 1; border: 0; width: 100%; }
+    </style>
 </head>
 <body>
     <div id="controls">
@@ -19,12 +32,49 @@
             <a href="/local/documents/help/create_atlas.html" target="_blank" class="button link-button" title="Help: creating an atlas">?</a>
         </div>
 
+        <!-- Partner onboarding (/create?invite=…): hidden on plain /create. -->
+        <div id="onboard-welcome" class="control-panel onboard" style="display:none;">
+            <strong id="onboard-partner"></strong>
+            <p style="margin:4px 0 0 0; font-size:13px;">Four steps, top to bottom: name your atlas, sign in, fill in the onboarding form, then draw your area and build.</p>
+            <div id="onboard-invite-error" class="onboard-error" style="display:none;"></div>
+        </div>
+
         <div class="control-panel">
+            <div class="onboard onboard-step" style="display:none;">1. Name your atlas</div>
             <label>Atlas Name:</label>
             <input type="text" id="atlas-name" class="input-field" placeholder="e.g. Salmon Creek VFD">
             <label style="margin-top:8px;">Atlas ID:</label>
             <input type="text" id="atlas-slug" class="input-field" placeholder="e.g. scvfd">
             <div id="slug-error" style="color:#c00; font-size:12px; margin-top:4px; display:none;"></div>
+            <div class="onboard onboard-hint" style="display:none;">Short and simple: lowercase letters, numbers and _. It becomes your atlas's web address and email.</div>
+        </div>
+
+        <div id="onboard-account" class="control-panel onboard" style="display:none;">
+            <div class="onboard-step">2. Your admin account</div>
+            <div id="onboard-signed-in" style="display:none; font-size:13px;"></div>
+            <div id="onboard-sign-in">
+                <a id="onboard-google" class="button link-button" style="display:block; text-align:center; margin-bottom:6px;">Sign in with Google</a>
+                <details id="onboard-password">
+                    <summary style="font-size:13px; cursor:pointer;">No Google account? Make a username and password</summary>
+                    <input type="text" id="onboard-username" class="input-field" placeholder="Username" autocomplete="username" style="margin-top:6px;">
+                    <input type="password" id="onboard-pass" class="input-field" placeholder="Password (8+ characters)" autocomplete="new-password" style="margin-top:4px;">
+                    <input type="email" id="onboard-email" class="input-field" placeholder="Email (optional)" style="margin-top:4px;">
+                    <button id="onboard-make-account" class="button" style="width:100%; margin-top:6px;">Make account, then sign in</button>
+                </details>
+                <div id="onboard-account-error" class="onboard-error" style="display:none;"></div>
+            </div>
+        </div>
+
+        <div id="onboard-form" class="control-panel onboard" style="display:none;">
+            <div class="onboard-step">3. Onboarding form</div>
+            <p style="margin:0 0 6px 0; font-size:13px;">Tell us about your organization. The form opens with your Atlas ID filled in; keep it as it is.</p>
+            <button id="onboard-open-form" class="button" style="width:100%;" disabled>Open the form</button>
+            <div id="onboard-form-status" style="font-size:13px; margin-top:6px;"></div>
+        </div>
+
+        <div class="onboard onboard-step-panel control-panel" style="display:none;">
+            <div class="onboard-step">4. Your area and starter</div>
+            <p style="margin:0; font-size:13px;">Pick a starter, find your area on the map and draw it (or upload a boundary), then build.</p>
         </div>
 
         <div class="control-panel">
@@ -91,6 +141,20 @@
     </div>
 
     <div id="map"></div>
+
+    <div id="onboard-form-modal" style="display:none;">
+        <div class="onboard-modal-box">
+            <div class="onboard-modal-bar">
+                <span>Partner onboarding form</span>
+                <span>
+                    <a id="onboard-form-newtab" target="_blank" rel="noopener" style="font-size:12px; margin-right:10px;">open in a new tab</a>
+                    <button id="onboard-form-done" class="button">I've submitted it</button>
+                    <button id="onboard-form-close" class="button">Close</button>
+                </span>
+            </div>
+            <iframe id="onboard-form-frame" title="Partner onboarding form"></iframe>
+        </div>
+    </div>
 
     <script>
     const TERRAIN_SOURCE = {
@@ -238,7 +302,8 @@
     function updateSubmitBtn() {
         const slug = document.getElementById('atlas-slug').value;
         const hasBbox = drawnBbox || getTypedBbox() || uploadedBoundary;
-        const valid = hasBbox && slug && /^[a-zA-Z][a-zA-Z0-9_]*$/.test(slug);
+        const valid = hasBbox && slug && /^[a-zA-Z][a-zA-Z0-9_]*$/.test(slug)
+            && (!window.onboarding || window.onboarding.ready());
         document.getElementById('submit-btn').disabled = !valid;
     }
 
@@ -415,7 +480,7 @@
 
         let resp;
         try {
-            resp = await fetch(API + '/create_atlas', {
+            resp = await fetch(window.onboarding ? window.onboarding.createUrl() : API + '/create_atlas', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 // An uploaded boundary wins: the server derives the bbox from
@@ -430,9 +495,15 @@
         }
 
         if (!resp.ok) {
-            const detail = (await resp.json()).detail || resp.statusText;
+            const body = await resp.json().catch(() => ({}));
+            const detail = body.detail
+                || (body.error === 'login_required' ? 'Sign in first.' : body.error)
+                || resp.statusText;
             appendLog('ERROR: ' + detail);
             document.getElementById('loading-progress').style.display = 'none';
+            this.disabled = false;
+            document.getElementById('draw-btn').disabled = !!(drawnBbox || uploadedBoundary);
+            document.getElementById('clear-btn').disabled = !(drawnBbox || uploadedBoundary);
             return;
         }
 
@@ -490,11 +561,180 @@
             }
             if (job.state === 'succeeded') {
                 appendLog('\nRedirecting to your new atlas...');
-                setTimeout(() => { window.location.href = '/' + slug + '/staging/outlets/console/public/'; }, 1500);
+                setTimeout(() => {
+                    window.location.href = window.onboarding ? window.onboarding.doneUrl(slug)
+                        : '/' + slug + '/staging/outlets/console/public/';
+                }, 1500);
                 break;
             }
         }
     }
+    </script>
+    <script>
+    // Partner onboarding (python/onboarding.py). Only with ?invite=TOKEN: plain
+    // /create never defines window.onboarding, so it works exactly as before.
+    (function() {
+        const token = new URLSearchParams(window.location.search).get('invite');
+        if (!token) return;
+        const API = '/api';
+        const STORE = 'onboard:' + token;
+        const $ = (id) => document.getElementById(id);
+        const nameEl = $('atlas-name'), slugEl = $('atlas-slug');
+        const state = { invite: null, me: null, formOk: false, formRequired: true };
+
+        document.querySelectorAll('.onboard').forEach(el => { el.style.display = ''; });
+        document.querySelector('.title-panel h4').textContent = 'Set up your atlas';
+        $('submit-btn').textContent = 'Build my atlas';
+
+        window.onboarding = {
+            ready: () => !!(state.invite && state.invite.status === 'open' && state.me && state.formOk),
+            createUrl: () => API + '/onboarding/create/' + encodeURIComponent(token),
+            // Through the login again: the session's groups predate the new
+            // atlas, and Cognito signs a signed-in browser straight back.
+            doneUrl: (slug) => {
+                try { localStorage.removeItem(STORE); } catch (e) {}
+                return API + '/auth/login?next=' + encodeURIComponent('/' + slug + '/staging/outlets/console/admin/');
+            },
+        };
+
+        function save() {
+            try { localStorage.setItem(STORE, JSON.stringify({ name: nameEl.value, slug: slugEl.value })); } catch (e) {}
+        }
+        function restore() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
+                if (saved) { nameEl.value = saved.name || ''; slugEl.value = saved.slug || ''; }
+            } catch (e) {}
+        }
+        function slugOk() { return /^[a-zA-Z][a-zA-Z0-9_]*$/.test(slugEl.value); }
+        function refresh() {
+            $('onboard-open-form').disabled = !slugOk() || state.formOk;
+            updateSubmitBtn();
+        }
+        function showError(id, msg) { const el = $(id); el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
+        const loginUrl = () => API + '/auth/login?next=' + encodeURIComponent('/create?invite=' + token);
+
+        nameEl.addEventListener('input', () => { save(); refresh(); });
+        slugEl.addEventListener('input', () => { save(); refresh(); });
+
+        // Step 2: account.
+        $('onboard-google').href = loginUrl();
+        $('onboard-google').addEventListener('click', save);
+        $('onboard-make-account').addEventListener('click', async function() {
+            showError('onboard-account-error', '');
+            this.disabled = true;
+            try {
+                const r = await fetch(API + '/onboarding/account/' + encodeURIComponent(token), {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: $('onboard-username').value,
+                                           password: $('onboard-pass').value,
+                                           email: $('onboard-email').value }) });
+                const body = await r.json().catch(() => ({}));
+                if (!r.ok) { showError('onboard-account-error', body.detail || r.statusText); this.disabled = false; return; }
+                save();
+                alert('Account ' + body.username + ' made. Sign in with it on the next page.');
+                window.location.href = loginUrl();
+            } catch (e) {
+                showError('onboard-account-error', e.message);
+                this.disabled = false;
+            }
+        });
+
+        function showSignedIn() {
+            $('onboard-sign-in').style.display = 'none';
+            const el = $('onboard-signed-in');
+            el.style.display = 'block';
+            el.innerHTML = '<span class="onboard-ok">&#10003;</span> Signed in as <strong></strong>. '
+                + 'You will be this atlas&rsquo;s admin. <a href="' + API + '/auth/logout">Not you?</a>';
+            el.querySelector('strong').textContent = state.me.email || state.me.username;
+        }
+
+        // Step 3: the form.
+        function formLink(embedded) {
+            const f = state.invite.form;
+            const params = new URLSearchParams();
+            if (embedded) params.set('embedded', 'true');
+            params.set('usp', 'pp_url');
+            const values = { atlas_id: slugEl.value, atlas_name: nameEl.value.trim(),
+                             email: (state.me && state.me.email) || state.invite.email || '' };
+            Object.keys(values).forEach(k => { if (f.prefill[k] && values[k]) params.set(f.prefill[k], values[k]); });
+            return f.form_url + '?' + params.toString();
+        }
+        function lockName(locked) {
+            slugEl.readOnly = locked; nameEl.readOnly = locked;
+            slugEl.title = locked ? 'The onboarding form was sent with this Atlas ID, so it stays.' : '';
+        }
+        async function checkForm(quiet) {
+            if (!slugOk()) return;
+            const status = $('onboard-form-status');
+            if (!quiet) status.textContent = 'Checking…';
+            try {
+                const r = await fetch(API + '/onboarding/form_status/' + encodeURIComponent(token)
+                                      + '?slug=' + encodeURIComponent(slugEl.value));
+                const body = await r.json().catch(() => ({}));
+                if (!r.ok) { status.innerHTML = '<span class="onboard-error"></span>'; status.firstChild.textContent = body.detail || r.statusText; return; }
+                state.formOk = !!body.submitted;
+                if (state.formOk) {
+                    status.innerHTML = '<span class="onboard-ok">&#10003;</span> Received for <strong></strong>.';
+                    status.querySelector('strong').textContent = slugEl.value;
+                    lockName(true);
+                } else if (!quiet) {
+                    status.textContent = 'Not received yet for ' + slugEl.value
+                        + '. Responses can take a minute to arrive; check again shortly. The form’s Atlas ID must match exactly.';
+                }
+            } catch (e) {
+                if (!quiet) status.textContent = 'Could not check: ' + e.message;
+            }
+            refresh();
+        }
+        $('onboard-open-form').addEventListener('click', function() {
+            save();
+            $('onboard-form-frame').src = formLink(true);
+            $('onboard-form-newtab').href = formLink(false);
+            $('onboard-form-modal').style.display = 'flex';
+        });
+        $('onboard-form-close').addEventListener('click', () => { $('onboard-form-modal').style.display = 'none'; checkForm(true); });
+        $('onboard-form-done').addEventListener('click', () => { $('onboard-form-modal').style.display = 'none'; checkForm(false); });
+        window.addEventListener('focus', () => { if (state.invite && !state.formOk) checkForm(true); });
+
+        async function start() {
+            restore();
+            if (slugEl.value) validateSlug();
+            let r, body;
+            try {
+                r = await fetch(API + '/onboarding/invite/' + encodeURIComponent(token));
+                body = await r.json().catch(() => ({}));
+            } catch (e) { showError('onboard-invite-error', 'Could not reach the server: ' + e.message); return; }
+            if (!r.ok) { showError('onboard-invite-error', body.detail || 'That invite link isn’t valid.'); return; }
+            state.invite = body;
+            $('onboard-partner').textContent = 'Welcome, ' + body.partner;
+            if (body.status === 'used') {
+                showError('onboard-invite-error', 'This invite already built the ' + body.atlas + ' atlas.');
+                const a = document.createElement('a');
+                a.href = '/' + body.atlas + '/staging/outlets/console/admin/';
+                a.textContent = ' Open it';
+                $('onboard-invite-error').appendChild(a);
+                return;
+            }
+            if (body.status === 'expired') {
+                showError('onboard-invite-error', 'This invite has expired. Ask Salmon Creek Systems for a new one.');
+                return;
+            }
+            if (body.email && !$('onboard-email').value) $('onboard-email').value = body.email;
+            state.formRequired = body.form.required;
+            if (!state.formRequired) {
+                state.formOk = true;
+                $('onboard-form-status').textContent = 'Optional for this invite.';
+            }
+            try {
+                const m = await fetch(API + '/me', { loginRedirect: false });
+                if (m.ok) { state.me = await m.json(); showSignedIn(); }
+            } catch (e) {}
+            if (state.formRequired) await checkForm(true);
+            refresh();
+        }
+        start();
+    })();
     </script>
 </body>
 </html>

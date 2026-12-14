@@ -61,6 +61,12 @@ ROUTE_ROLES = {
     '/create': PUBLIC,
     '/create-preview': PUBLIC,
     '/create-starters': PUBLIC,
+    # Onboarding: the invite token is the permission (onboarding.py). The
+    # create also needs a login, checked by its handler.
+    '/onboarding/invite/{token}': PUBLIC,
+    '/onboarding/account/{token}': PUBLIC,
+    '/onboarding/form_status/{token}': PUBLIC,
+    '/onboarding/create/{token}': PUBLIC,
     # The handler raises it to INTERNAL unless the layer is public and the
     # version published (layer_view.required_role).
     '/layer_view/{swalename}/{version}/{layer}': PUBLIC,

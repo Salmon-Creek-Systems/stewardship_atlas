@@ -52,6 +52,7 @@ import atlas_logs
 from biochar_routes import biochar_router
 import webapp_auth
 import webapp_people
+import webapp_onboarding
 from fastapi import Depends
 
 # Every route passes webapp_auth.enforce first: a required role per route
@@ -141,6 +142,7 @@ app.mount("/templates", StaticFiles(directory=str(_templates_dir)), name="templa
 app.include_router(biochar_router)
 app.include_router(webapp_auth.router)
 app.include_router(webapp_people.router)
+app.include_router(webapp_onboarding.router)
 
 
 class JSONPayload(BaseModel):
@@ -1215,8 +1217,54 @@ async def list_starters():
 @app.post("/create_atlas")
 async def create_atlas_endpoint(payload: CreateAtlasRequest, request: Request):
     """Start creating an atlas, as a box job (atlas_create). Poll /job-status
-    with swale={slug}; the status's progress lists each step."""
-    slug = payload.slug.strip()
+    with swale={slug}; the status's progress lists each step. scs-admin only;
+    a partner with an invite uses /onboarding/create/{token}."""
+    claims = webapp_auth.session_claims(request) or {}
+    slug = _check_new_slug(payload.slug)
+    job, clients = _create_job(payload, slug, claims.get('cognito:username'))
+    return _submit_create(job, clients, payload)
+
+
+@app.post("/onboarding/create/{token}")
+async def onboarding_create(token: str, payload: CreateAtlasRequest, request: Request):
+    """/create_atlas for a partner holding an invite (onboarding.py).
+
+    PUBLIC in ROUTE_ROLES; the invite is the permission. Needs a login and,
+    by default, an onboarding-form response naming the slug. The partner
+    becomes the atlas's first admin here, in the request, because the render
+    worker has no Cognito permissions.
+    """
+    import onboarding
+    claims = webapp_auth.session_claims(request)
+    if not claims:
+        raise webapp_auth.AuthRequired({'error': 'login_required'})
+    username = claims['cognito:username']
+    try:
+        invite = onboarding.open_invite(token)
+        slug = _check_new_slug(payload.slug)
+        if not onboarding.form_submitted(onboarding.load_settings(), slug):
+            raise onboarding.OnboardingError(
+                f"There's no onboarding form response for '{slug}' yet. "
+                "Submit the form with that Atlas ID first.", 409)
+    except onboarding.OnboardingError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+    job, clients = _create_job(payload, slug, username)
+    # Used before it is queued: a second build racing this one finds it used.
+    onboarding.mark_used(invite, slug, job['id'], username)
+    try:
+        started = _submit_create(job, clients, payload)
+    except Exception:
+        invite.update(status=onboarding.OPEN, atlas=None, job_id=None)
+        onboarding.save_invite(invite)
+        raise
+    onboarding.grant_admin(slug, username)
+    logging.info(f"onboarding: {username} is the first admin of {slug} (invite {token[:6]}…)")
+    return started
+
+
+def _check_new_slug(slug: str) -> str:
+    """The slug, if a new atlas may take it; else an HTTPException."""
+    slug = slug.strip()
     if not re.match(r'^[a-zA-Z][a-zA-Z0-9_]*$', slug):
         raise HTTPException(status_code=400, detail="slug must start with a letter and contain only letters, numbers, and underscores")
     if slug.lower() in atlas_store.RESERVED_SITE_SEGMENTS:
@@ -1234,7 +1282,12 @@ async def create_atlas_endpoint(payload: CreateAtlasRequest, request: Request):
     if (atlas.shared_config_directory() / f"{slug}.geojson").exists():
         raise HTTPException(status_code=409, detail=f"A config for '{slug}' already exists in configuration/")
 
-    starter = _load_starter(payload.starter)
+    return slug
+
+
+def _create_job(payload: CreateAtlasRequest, slug: str, requested_by):
+    """The create_atlas job for ``payload`` (not queued yet), and the clients."""
+    _load_starter(payload.starter)
 
     if payload.bbox is not None:
         bbox = {"west": payload.bbox.west, "east": payload.bbox.east,
@@ -1250,8 +1303,6 @@ async def create_atlas_endpoint(payload: CreateAtlasRequest, request: Request):
         raise HTTPException(status_code=400,
                             detail="a bbox or a boundary geojson is required")
 
-    claims = webapp_auth.session_claims(request) or {}
-    requested_by = claims.get('cognito:username')
     # The live SES rule belongs to prod: staging's creates leave it alone. An
     # anonymous create (not allowed yet) would leave it off too.
     register_email = os.environ.get('ATLAS_ENV') == 'prod' and requested_by is not None
@@ -1269,10 +1320,16 @@ async def create_atlas_endpoint(payload: CreateAtlasRequest, request: Request):
         s3.put_object(Bucket=bucket, Key=key, Body=json.dumps(payload.boundary).encode(),
                       ContentType='application/geo+json')
         job['params']['boundary_key'] = key
+    return job, clients
+
+
+def _submit_create(job: dict, clients, payload: CreateAtlasRequest) -> dict:
     job = _submit(job, atlas_jobs.route({}, job), clients)
+    slug = job['atlas']
     logging.info(f"job {slug}/{job['id']} create_atlas starter={payload.starter} "
-                 f"by {requested_by} -> {job['target']}")
-    return _started(job, atlas_slug=slug, expected_steps=atlas_create.expected_steps(starter))
+                 f"by {job.get('requested_by')} -> {job['target']}")
+    return _started(job, atlas_slug=slug,
+                    expected_steps=atlas_create.expected_steps(_load_starter(payload.starter)))
 
 
 
