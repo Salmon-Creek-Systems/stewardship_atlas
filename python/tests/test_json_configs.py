@@ -81,6 +81,16 @@ class TestJsonConfigs(unittest.TestCase):
     def test_shared_inlets_config(self):
         self._load(CONFIG_DIR / 'shared_inlets_config.json')
 
+    def test_osm_templates_have_no_out_statement(self):
+        """The overpass library appends its own `out`; a second one in the
+        template returns every feature twice."""
+        with open(CONFIG_DIR / 'shared_inlets_config.json') as f:
+            inlets = json.load(f)
+        osm = {k: v for k, v in inlets.items() if v.get('fetch_type') == 'fetch_osm'}
+        self.assertTrue(osm)
+        for name, inlet in osm.items():
+            self.assertNotRegex(inlet['template'], r'\bout\b', name)
+
     def test_shared_layers_config(self):
         data = self._load(CONFIG_DIR / 'shared_layers_config.json')
         for name, layer in data.items():

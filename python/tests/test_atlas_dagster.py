@@ -194,6 +194,18 @@ def test_refresh_layer_update_cascades_downstream_only(recorders):
     assert set(materialized) == {'mileage', 'webmap'}
 
 
+def test_refresh_layer_creates_a_missing_dagster_home(recorders, monkeypatch, tmp_path):
+    """A Fargate worker starts with an empty /tmp, so DAGSTER_HOME isn't there."""
+    materialized, _ = recorders
+    home = tmp_path / 'dagster_home'
+    monkeypatch.setenv('DAGSTER_HOME', str(home))
+    result = atlas_dagster.refresh_layer(make_config(), 'roads')
+
+    assert result.success
+    assert home.is_dir()
+    assert set(materialized) == {'mileage', 'webmap'}
+
+
 def test_refresh_layer_update_no_cascade(recorders):
     materialized, refreshed = recorders
     result = atlas_dagster.refresh_layer(make_config(), 'roads', cascade=False)
