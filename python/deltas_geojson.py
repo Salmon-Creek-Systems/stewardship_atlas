@@ -336,6 +336,44 @@ def layer_polygon_shape(config: Dict[str, Any], layer_name: str) -> str:
     return 'raw'
 
 
+# A vector delta apply_deltas can't read goes here (an archive dir,
+# atlas_workspace.ARCHIVE_DIRNAMES), so one bad file can't stop its layer.
+REJECTED_DIRNAME = 'rejected'
+
+
+def delta_problem(delta) -> str:
+    """Why a loaded vector delta can't be applied, or '' if it can: every action
+    reads it as a FeatureCollection of Features. A single Feature uploaded
+    as-is once made every refresh of its layer fail with KeyError 'features'."""
+    if not isinstance(delta, dict) or not isinstance(delta.get('features'), list):
+        return f"not a FeatureCollection (type {delta.get('type') if isinstance(delta, dict) else type(delta).__name__!r})"
+    bad = [i for i, f in enumerate(delta['features'])
+           if not isinstance(f, dict) or f.get('type') != 'Feature']
+    if bad:
+        return f"features {bad[:5]} are not Features"
+    return ''
+
+
+def malformed_delta_reason(filepath) -> str:
+    """``delta_problem`` for a file, which may not even be JSON."""
+    try:
+        with open(filepath, mode="rt") as infile:
+            delta = json.load(infile)
+    except (OSError, ValueError) as exc:
+        return f"not readable JSON ({exc})"
+    return delta_problem(delta)
+
+
+def reject_delta(filepath: Path, reason: str) -> Path:
+    """Set a delta aside in ``rejected/`` (kept, written back, never applied)."""
+    rejected_dir = filepath.parent / REJECTED_DIRNAME
+    rejected_dir.mkdir(parents=True, exist_ok=True)
+    moved = rejected_dir / filepath.name
+    filepath.rename(moved)
+    logger.error(f"Rejected delta {filepath.name}: {reason}; moved to {moved}")
+    return moved
+
+
 def apply_deltas(config: Dict[str, Any], layer_name: str, overwrite: bool = False) -> FeatureCollection:
     """
    Apply all delta file sin order.
@@ -362,6 +400,14 @@ def apply_deltas(config: Dict[str, Any], layer_name: str, overwrite: bool = Fals
         logger.info(f"delta file {filepath}")
         asset_name, ts, action = filepath.stem.split("__")
         logger.info(f"delta file {filepath}: {asset_name} @ {ts} -> {action}")
+        # annotate and delete hand the file to DuckDB, so check it first (they
+        # are small drawn polygons); the others check what they load, so a big
+        # inlet delta isn't parsed twice.
+        if action in ("annotate", "delete"):
+            reason = malformed_delta_reason(filepath)
+            if reason:
+                reject_delta(filepath, reason)
+                continue
         # This is a Delta of new features
         if action == "create":
             logger.info(f"delta file {filepath}: {asset_name} @ {ts} -> {action}")
@@ -372,7 +418,11 @@ def apply_deltas(config: Dict[str, Any], layer_name: str, overwrite: bool = Fals
             with versioning.atlas_file(filepath, mode="rt") as infile:                
                 # for now, apply transforms to delta here, as static file...
                 delta = geojson.load(infile)
-                logger.info(f"Apply Delta loaded {len(delta['features'])} DELTA features from {filepath}...")
+            reason = delta_problem(delta)
+            if reason:
+                reject_delta(filepath, reason)
+                continue
+            logger.info(f"Apply Delta loaded {len(delta['features'])} DELTA features from {filepath}...")
             new_features = delta['features']
             polygon_shape = layer_polygon_shape(config, layer_name)
             if polygon_shape != 'raw':
@@ -405,6 +455,10 @@ def apply_deltas(config: Dict[str, Any], layer_name: str, overwrite: bool = Fals
                 layer = geojson.load(infile)
             with open(filepath, mode="rt") as infile:
                 delta = geojson.load(infile)
+            reason = delta_problem(delta)
+            if reason:
+                reject_delta(filepath, reason)
+                continue
             delta_by_id = {
                 f['properties']['atlas_id']: f
                 for f in delta['features']
@@ -426,6 +480,10 @@ def apply_deltas(config: Dict[str, Any], layer_name: str, overwrite: bool = Fals
                 layer = geojson.load(infile)
             with open(filepath, mode="rt") as infile:
                 delta = geojson.load(infile)
+            reason = delta_problem(delta)
+            if reason:
+                reject_delta(filepath, reason)
+                continue
             polygon_shape = layer_polygon_shape(config, layer_name)
             shape_fn = ((lambda f: utils.shape_feature(f, polygon_shape))
                         if polygon_shape != 'raw' else None)

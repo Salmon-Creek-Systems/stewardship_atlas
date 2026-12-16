@@ -721,6 +721,32 @@ async def federation_post(swalename: str, layer_name: str, request: Request):
     return _federation_errors(run, f"federation change {swalename}/{layer_name}")
 
 
+def _delta_feature_collection(delta_package: Dict[str, Any]) -> Dict[str, Any]:
+    """The delta as a FeatureCollection, keeping its other members (layer,
+    action). 400 if it isn't GeoJSON, has no features, or one isn't a Feature."""
+    if delta_package.get('type') == 'FeatureCollection' and isinstance(
+            delta_package.get('features'), list):
+        fc = delta_package
+    else:
+        body = {k: v for k, v in delta_package.items()
+                if k not in ('layer', 'action', 'apply', 'source')}
+        try:
+            features = geojson_import.as_features(body)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"not GeoJSON: {e}")
+        # apply and source are transport fields, popped from the package below.
+        fc = {k: v for k, v in delta_package.items() if k in ('layer', 'action')}
+        fc.update({'type': 'FeatureCollection', 'features': features})
+    if not fc['features']:
+        raise HTTPException(status_code=400, detail="no features to store")
+    bad = [i for i, f in enumerate(fc['features'])
+           if not isinstance(f, dict) or f.get('type') != 'Feature']
+    if bad:
+        raise HTTPException(status_code=400,
+                            detail=f"features {bad[:5]} are not GeoJSON Features")
+    return fc
+
+
 @app.post("/delta_upload/{swalename}")
 async def json_upload(payload: JSONPayload, swalename: str):
     """Store a delta, and apply it when the atlas is free.
@@ -736,9 +762,15 @@ async def json_upload(payload: JSONPayload, swalename: str):
     """
     try:
         delta_package = payload.data
-        fc = delta_package #['features']
-        layer = delta_package['layer']
-        action = delta_package['action']
+        layer = delta_package.get('layer')
+        action = delta_package.get('action')
+        if not layer or not action:
+            raise HTTPException(status_code=400, detail="delta needs 'layer' and 'action'")
+        # Store a FeatureCollection whatever arrived: an uploaded file may be a
+        # single Feature or a bare geometry (as /create accepts), and a delta
+        # without 'features' breaks every later refresh of its layer. Refused
+        # here, before anything is written.
+        fc = _delta_feature_collection(delta_package)
         # Auto-apply is keyed on the source (issue #131, C7): interactive
         # sources default to immediate apply; bulk sources send apply=False
         # to accumulate. Transport flag only — not persisted in the delta.

@@ -162,6 +162,8 @@ Delta files are stored at `deltas/{layer_name}/{source}__{timestamp}__{action}.g
 
 Deltas are applied in timestamp order by `deltas_geojson.apply_deltas()`.
 
+**Every vector delta is a FeatureCollection of Features (2026-12-16).** `/delta_upload` wraps a single Feature or bare geometry (as `/create` accepts) with `geojson_import.as_features` and refuses anything else with a 400 before storing; it once stored an uploaded Feature as-is, and every later refresh of that layer failed with `KeyError 'features'`. `apply_deltas` moves a delta it can't read to `deltas/{layer}/rejected/` (an archive dir: written back, never hydrated) and logs an error, instead of failing the layer.
+
 ### Feature webmap links
 
 Every vector refresh (`refresh_vector_layer`) rewrites `webmap_url` on every feature. `dataswale_geojson.FEATURE_URL_BUILDERS` picks the builder by layer name; the default is the centroid at zoom 17 with a pin. `regions` gets a share-view `?s=` link (the same state the Share button encodes) fitted to the region, with `l` listing only context layers so the regions outline is hidden. **Edit a link via `webmap_url_override`, not `webmap_url`** — the latter is overwritten on the next refresh. The runbook index and the webmap's Regions dropdown both read the stored `webmap_url`.

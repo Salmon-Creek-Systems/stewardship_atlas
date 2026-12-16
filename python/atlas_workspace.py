@@ -46,8 +46,9 @@ MANIFEST_FORMAT = 1
 # atlas data, and it must never be written back or copied into a version.
 MANIFEST_FILENAME = '.workspace_manifest.json'
 
-# Where apply_deltas and refresh_raster_layer move a consumed delta.
-ARCHIVE_DIRNAMES = ('work', 'processed', 'discarded')
+# Where apply_deltas and refresh_raster_layer move a consumed delta, and
+# (rejected/) where apply_deltas sets aside one it can't read.
+ARCHIVE_DIRNAMES = ('work', 'processed', 'discarded', 'rejected')
 # Where atlas.delete_layer moves a deleted layer's layers/ and deltas/ dirs.
 DELETED_LAYERS_DIRNAME = 'deleted_layers'
 
@@ -68,7 +69,8 @@ def manifest_path(workspace_root, atlas_name: str) -> Path:
 
 def is_archive_path(rel: str) -> bool:
     """True for a delta that is done with: ``deltas/{layer}/work/...`` (also
-    ``processed/``, and ``discarded/`` for one a staging reset threw away),
+    ``processed/``, ``discarded/`` for one a staging reset threw away, and
+    ``rejected/`` for one apply_deltas couldn't read),
     and for a deleted layer's data under ``deleted_layers/`` (atlas.delete_layer).
 
     The archive is never hydrated. Nothing reads it during a run — a rebuild
