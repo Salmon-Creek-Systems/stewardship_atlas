@@ -32,10 +32,11 @@ import logging
 import os
 import secrets
 import time
+from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 import atlas_auth
 import config_checks
@@ -56,10 +57,33 @@ class AuthRequired(Exception):
         self.body = body
 
 
-def auth_required_response(exc: AuthRequired):
+# API routes that are pages a person opens in the browser (scs-admin only).
+# Refused, they answer with the site's login page rather than a bare JSON 401.
+HTML_PAGE_PREFIXES = ('/superadmin', '/usage')
+LOGIN_PAGE = Path(__file__).resolve().parent.parent / 'templates' / 'login_required.html'
+
+
+def wants_login_page(request, exc) -> bool:
+    """A browser opening one of the API's pages, refused for want of a login
+    or a role: show it the login page. Other refusals (not_via_cloudfront)
+    and fetch() calls for data stay JSON."""
+    if request is None or request.method != 'GET':
+        return False
+    if exc.body.get('error') not in ('login_required', 'forbidden'):
+        return False
+    path = request.url.path
+    if not any(path == p or path.startswith(p + '/') for p in HTML_PAGE_PREFIXES):
+        return False
+    # A browser navigating sends text/html; fetch() sends */* unless told.
+    return 'text/html' in request.headers.get('accept', '')
+
+
+def auth_required_response(exc: AuthRequired, request=None):
     """401 for both "log in" and "not allowed"; see atlas_auth on why not 403."""
-    return JSONResponse(status_code=401, content=exc.body,
-                        headers={'WWW-Authenticate': 'Cookie realm="atlas"'})
+    headers = {'WWW-Authenticate': 'Cookie realm="atlas"'}
+    if wants_login_page(request, exc) and LOGIN_PAGE.is_file():
+        return HTMLResponse(LOGIN_PAGE.read_text(), status_code=401, headers=headers)
+    return JSONResponse(status_code=401, content=exc.body, headers=headers)
 
 
 def _env(name, default=None):

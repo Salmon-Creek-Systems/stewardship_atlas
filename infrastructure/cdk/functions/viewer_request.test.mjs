@@ -115,6 +115,14 @@ test('the usage report is served by the API', () => {
     assert.equal(location(prod(event('/usage/report.html'))), '/api/usage/report.html');
 });
 
+test('the superadmin page is served by the API', () => {
+    for (const uri of ['/superadmin', '/superadmin/']) {
+        let r = prod(event(uri));
+        assert.equal(r.statusCode, 302);
+        assert.equal(location(r), '/api/superadmin');
+    }
+});
+
 test('the create page', () => {
     for (const uri of ['/create', '/create/']) {
         assert.equal(prod(event(uri)).uri, '/local/create/index.html');

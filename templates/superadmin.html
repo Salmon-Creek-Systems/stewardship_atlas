@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Superadmin · Stewardship Atlas</title>
+    <!-- Served by the API at /api/superadmin (scs-admin only; superadmin.py),
+         so every link here is absolute. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/local/css/console_new.css">
+    <script src="/local/js/auth_link.js"></script>
+    <style>
+        .atlas-meta { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+        .atlas-tag {
+            font-size: 11px; padding: 1px 6px; margin-left: 6px; border-radius: 8px;
+            border: 1px solid var(--border); color: var(--text-muted); font-family: var(--font);
+            font-weight: 500;
+        }
+        .sa-status { font-size: 13px; color: var(--text-muted); padding: 12px 0; }
+        .sa-status.error { color: #b91c1c; }
+        @media (max-width: 640px) {
+            .layout { flex-direction: column; }
+            .sidebar { width: 100%; position: static; max-height: none;
+                       border-right: none; border-bottom: 1px solid var(--border); }
+            .atlas-meta { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="topbar">
+    <img class="topbar-logo" src="/local/scs-smallgrass1.png" alt="">
+    <div class="topbar-title">
+        <span class="topbar-name">Stewardship Atlas</span>
+        <span class="topbar-type" id="console-type">SUPERADMIN</span>
+    </div>
+    <a class="topbar-auth" data-auth-link hidden></a>
+</header>
+
+<div class="layout">
+    <nav class="sidebar" id="sidebar">
+        <div class="sb-section">
+            <button class="sb-toggle" aria-expanded="true">
+                <span>Atlases</span>
+                <svg class="chevron" width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <ul class="sb-list">
+                <li><a href="/create">Create Atlas</a></li>
+            </ul>
+        </div>
+
+        <div class="sb-section">
+            <button class="sb-toggle" aria-expanded="true">
+                <span>Help</span>
+                <svg class="chevron" width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <ul class="sb-list">
+                <li><a href="/local/documents/help/index.html">Help</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <main class="main" id="main-content">
+        <div class="panel-label" id="panel-label">Atlases</div>
+        <div class="sa-status" id="sa-status">Loading atlases…</div>
+        <ul class="layer-list" id="atlas-list"></ul>
+    </main>
+</div>
+
+<script>
+// ── Sidebar collapse (as in console_new.html) ────────────
+document.querySelectorAll('.sb-toggle').forEach(function(toggle) {
+    toggle.addEventListener('click', function() {
+        var body = toggle.closest('.sb-section').querySelector('.sb-list, .sb-body');
+        var expanded = toggle.getAttribute('aria-expanded') === 'true';
+        toggle.setAttribute('aria-expanded', String(!expanded));
+        if (body) body.style.display = expanded ? 'none' : '';
+    });
+});
+
+function formatDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    return isNaN(d) ? iso : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function linkButton(href, text) {
+    var a = document.createElement('a');
+    a.className = 'btn btn-sm';
+    a.href = href;
+    a.textContent = text;
+    return a;
+}
+
+function renderAtlases(data) {
+    var status = document.getElementById('sa-status');
+    var list = document.getElementById('atlas-list');
+    var atlases = data.atlases || [];
+    var label = document.getElementById('panel-label');
+    label.textContent = 'Atlases (' + atlases.length + ')' + (data.env ? ' · ' + data.env : '');
+    status.hidden = atlases.length > 0;
+    if (!atlases.length) status.textContent = 'No atlases found in ' + data.private_bucket + '.';
+
+    atlases.forEach(function(atlas) {
+        var li = document.createElement('li');
+        li.className = 'layer-row';
+
+        var name = document.createElement('span');
+        name.className = 'layer-name';
+        name.textContent = atlas.name;
+        if (!atlas.active) {
+            var tag = document.createElement('span');
+            tag.className = 'atlas-tag';
+            tag.textContent = 'not active';
+            tag.title = 'Not in config_checks.ACTIVE_ATLASES';
+            name.appendChild(tag);
+        }
+        li.appendChild(name);
+
+        var meta = document.createElement('span');
+        meta.className = 'atlas-meta';
+        meta.textContent = atlas.current_version
+            ? 'published ' + formatDate(atlas.published_at)
+            : 'never published';
+        if (atlas.current_version) meta.title = 'Version ' + atlas.current_version;
+        li.appendChild(meta);
+
+        var actions = document.createElement('div');
+        actions.className = 'layer-actions';
+        if (atlas.current_version) actions.appendChild(linkButton(atlas.links.public_console, 'Public'));
+        actions.appendChild(linkButton(atlas.links.admin_console, 'Admin'));
+        li.appendChild(actions);
+
+        list.appendChild(li);
+    });
+}
+
+fetch('/api/superadmin/atlases', { credentials: 'same-origin' })
+    .then(function(r) {
+        return r.json().then(function(body) {
+            if (!r.ok) throw new Error(body.error || body.detail || ('HTTP ' + r.status));
+            return body;
+        });
+    })
+    .then(renderAtlases)
+    .catch(function(err) {
+        var status = document.getElementById('sa-status');
+        status.className = 'sa-status error';
+        status.textContent = 'Could not list atlases: ' + err.message;
+    });
+</script>
+</body>
+</html>

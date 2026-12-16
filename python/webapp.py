@@ -49,6 +49,7 @@ import utils
 import vector_inlets
 import email_inlet
 import atlas_logs
+import superadmin
 from biochar_routes import biochar_router
 import webapp_auth
 import webapp_people
@@ -99,7 +100,7 @@ SESSION_ERRORS = (atlas_lock.AtlasLocked, atlas_lock.LeaseLost,
 
 @app.exception_handler(webapp_auth.AuthRequired)
 async def _auth_required_handler(request: Request, exc: webapp_auth.AuthRequired):
-    return webapp_auth.auth_required_response(exc)
+    return webapp_auth.auth_required_response(exc, request)
 
 
 @app.exception_handler(atlas_lock.AtlasLocked)
@@ -1067,6 +1068,30 @@ async def usage_page(page: str = 'index.html'):
         raise
     return Response(content=obj['Body'].read(), media_type='text/html; charset=utf-8',
                     headers={'Cache-Control': 'no-store'})
+
+
+# The superadmin page (superadmin.py): deployment-wide, for SCS developers and
+# operators. Like /usage, these name no atlas and are not in ROUTE_ROLES, so
+# only scs-admin may load them. The viewer function sends /superadmin here.
+# No trailing-slash routes, for the same reason as /usage.
+@app.get("/superadmin")
+async def superadmin_page():
+    page = versioning.atlas_path(local_path='templates/superadmin.html', version='app')
+    return FileResponse(str(page), media_type='text/html; charset=utf-8',
+                        headers={'Cache-Control': 'no-store'})
+
+
+@app.get("/superadmin/atlases")
+async def superadmin_atlases():
+    """Every atlas in this deployment, with its published version."""
+    settings = atlas_store.cloud_settings({})
+    atlases = await asyncio.to_thread(
+        superadmin.list_atlases, atlas_store._s3(),
+        settings['private_bucket'], settings['outlets_bucket'])
+    return {'atlases': atlases,
+            'env': os.environ.get('ATLAS_ENV', ''),
+            'private_bucket': settings['private_bucket'],
+            'outlets_bucket': settings['outlets_bucket']}
 
 
 @app.get("/job-status")

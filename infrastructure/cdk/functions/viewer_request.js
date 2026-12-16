@@ -7,6 +7,7 @@
 //   3. /                        -> the landing page (local/index.html)
 //      /create                  -> the create page (local/create/index.html)
 //      /usage                   -> /api/usage/index.html (the usage report, scs-admin)
+//      /superadmin              -> /api/superadmin (deployment-wide page, scs-admin)
 //      /favicon.ico, /apple-touch-icon.png -> /local/... (browsers ask at the root)
 //   4. /biochar_atlas_poc       -> the ABI demo's biochar page
 //   5. /{atlas} or /{atlas}/    -> that atlas's published public console
@@ -27,7 +28,7 @@ var HOST_ALIASES = { 'westportvfd': 'westport' };
 
 // First path segments that are not atlases (rule 5 must not catch them).
 var RESERVED = {
-    'local': true, 'api': true, 'usage': true, 'templates': true,
+    'local': true, 'api': true, 'usage': true, 'superadmin': true, 'templates': true,
     'create': true, 'create-preview': true, 'create-starters': true,
     'create-status': true, 'create_atlas': true,
     'identify_as_scs': true, 'biochar_atlas_poc': true,
@@ -120,6 +121,9 @@ function handler(event) {
     if (uri === '/usage' || uri.indexOf('/usage/') === 0) {
         var page = (uri === '/usage' || uri === '/usage/') ? '/usage/index.html' : uri;
         return redirect(302, '/api' + page + query);
+    }
+    if (uri === '/superadmin' || uri === '/superadmin/') {
+        return redirect(302, '/api/superadmin' + query);
     }
 
     // 4.

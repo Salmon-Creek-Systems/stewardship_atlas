@@ -114,6 +114,7 @@ The full record is in `documents/cloud_native_plan.md` (Phase 4). These are the 
   - **Cleaned logs:** they keep only `fa_owner` and live under `usage/logs/` in the private bucket for 400 days.
   - **Serving:** the report is served at `/api/usage/` for `scs-admin`.
 - **The render worker needs `HOME`** (the worker image sets `HOME=/root`); without it every DuckDB inlet fails. **Overpass refuses generic User-Agents** (406), so `fetch_osm` sends `stewardship-atlas/1.0`. Both fixes reach prod with the cutover; Scot chose to wait, and the plan doc's cutover sequence has the checks.
+- **Superadmin page (2026-12-16, `superadmin.py`, `templates/superadmin.html`): deployment-wide, for SCS developers and operators, not any one atlas.** `/superadmin` → 302 `/api/superadmin` (viewer function). Like `/usage`, its routes name no atlas and stay out of `ROUTE_ROLES`, so only `scs-admin` loads them; no new bucket or CloudFront behavior. The right panel lists every atlas (a private-bucket prefix with `staging/atlas.geojson`) from `GET /api/superadmin/atlases`, with its `current.json` version; the sidebar links Create Atlas and Help. A browser refused on `/superadmin` or `/usage` gets the login page as a 401 (`webapp_auth.wants_login_page`); data calls stay JSON.
 - **`/files` and `/create-status` are retired** (#244). `tests/test_retired_routes.py` keeps them gone.
 - **Staging jobs without a login:** `scripts/submit_job.py --env staging <atlas> <kind> k=v…` queues a job and prints its progress.
 

@@ -286,7 +286,7 @@ RESERVED_ATLAS_SEGMENTS = frozenset({
 # First path segments of the site that are not atlases, so no atlas may take
 # the name. Mirrors RESERVED in infrastructure/cdk/functions/viewer_request.js.
 RESERVED_SITE_SEGMENTS = frozenset({
-    'local', 'api', 'usage', 'templates', 'create', 'create_atlas',
+    'local', 'api', 'usage', 'superadmin', 'templates', 'create', 'create_atlas',
     'identify_as_scs', 'biochar_atlas_poc', 'shared', 'catalog'})
 
 
