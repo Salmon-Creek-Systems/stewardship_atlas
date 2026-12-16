@@ -145,7 +145,7 @@ def make_atlas(root: Path, versioned_outlets=None):
                        'in_layers': ['roads'], 'config': {'fetch_type': 'webmap'}},
             'runbook': {'type': 'outlet', 'access': ['admin']},
         },
-        'cloud': {'outlets': ['webmap'], 'outlets_bucket': OUT,
+        'cloud': {'outlets_bucket': OUT,
                   'private_bucket': PRIV, 'public_base_url': 'https://cdn.example.org',
                   'invalidate': False},
     }
@@ -186,13 +186,11 @@ class TestPublishNewVersion(unittest.TestCase):
                       if b == bucket and k.startswith(prefix)
                       and '/staging/' not in k and not k.startswith('testatlas/catalog/staging'))
 
-    def test_refused_before_writing_when_an_allowlisted_outlet_has_no_access(self):
-        """#175: fail closed, and before step 1 — never a half-written version."""
+    def test_an_outlet_with_no_declared_access_is_left_out_of_the_public_copy(self):
         config = make_atlas(self.root)
         del config['assets']['webmap']['access']
-        with self.assertRaisesRegex(ValueError, 'declare no access'):
-            publish_new_version(config, version='v1', client=self.client)
-        self.assertEqual(self.keys(OUT) + self.keys(PRIV), [])
+        publish_new_version(config, version='v1', client=self.client)
+        self.assertEqual([k for k in self.keys(OUT) if '/outlets/webmap/' in k], [])
 
     def test_publish_lists_the_atlas_in_the_site_catalog(self):
         """#224: the registry of atlases follows each atlas's root Catalog."""
@@ -453,9 +451,9 @@ class TestVersionServedAtItsOwnPrefix(unittest.TestCase):
         self.assertEqual(pointer['version'], 'v1')
 
     def test_an_atlas_with_no_public_outlets_still_publishes(self):
-        # abi_demo-shaped: nothing in cloud.outlets. The version copy is empty,
+        # The version copy is empty,
         # which must not abort the publish before the pointer moves.
-        self.config['cloud']['outlets'] = []
+        self.config['assets']['webmap']['access'] = ['admin']
         result = self.publish('v1')
         self.assertEqual(result['version_copy']['status'], 'empty')
         self.assertEqual(result['version'], 'v1')

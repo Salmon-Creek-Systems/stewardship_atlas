@@ -144,6 +144,8 @@ Doing 2d before Phase 3 means building the dual-origin config that Phase 4 delet
 
 #### The public-by-default hazard
 
+> Superseded 2026-12-16: the `cloud.outlets` allowlist was removed. An outlet is published only if it declares `access` including `public`; a missing `access` is not public (#175).
+
 `access` is optional and absent means public (`atlas.py` does `.get('access', ['public'])`). That default predates anything being genuinely world-readable, and it sweeps in outlets that must not be: **`sqldb` builds an `atlas.db` containing every layer**, including ones only an admin-only webmap references. `stac` and `spreadsheet_export` default the same way.
 
 So tier alone does not decide what gets published. `cloud.outlets` is an explicit allowlist and is the recommended way to cut an atlas over; publishing an outlet on the strength of a *missing* `access` field logs a warning. The allowlist can only ever narrow — a name in it that resolves to a protected outlet is still refused.

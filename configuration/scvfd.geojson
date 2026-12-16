@@ -1407,11 +1407,7 @@
                         ],
                         "config_def": "webmap",
                         "show_user_location": true,
-                        "access": [
-                            "public",
-                            "internal",
-                            "admin"
-                        ]
+                        "access": ["admin"]
                     },
                     "private_webmap": {
                         "show_user_location": true,

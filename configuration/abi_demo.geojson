@@ -71,7 +71,7 @@
                     "biochar_webedit": {
                         "config_def": "biochar_webedit",
                         "in_layers": ["ssurgo_polk_or"],
-                        "access": ["public"]
+                        "access": ["admin"]
                     },
 		    "notebook": {
                         "config_def": "jupyter_notebook",

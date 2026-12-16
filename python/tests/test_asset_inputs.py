@@ -85,7 +85,7 @@ class TestWanted(unittest.TestCase):
 
 
 class TestRealConfigs(unittest.TestCase):
-    """Every allowlisted outlet of every active atlas gets an answer without raising."""
+    """Every asset of every active atlas gets an answer without raising."""
 
     def test_active_atlases(self):
         from test_json_configs import ACTIVE_ATLASES, CONFIG_DIR

@@ -589,7 +589,7 @@ def viewable_layers(config: Dict[str, Any], publics: Dict[str, Dict[str, Any]]) 
     the layers a published outlet references are mirrored to ``current/``."""
     try:
         published = set(atlas_store.outlet_layer_names(config))
-    except Exception as exc:  # a config without a cloud allowlist publishes nothing
+    except Exception as exc:
         logger.info(f"overlook: no published layers for the layer view ({exc})")
         return set()
     return {n for n, l in publics.items()

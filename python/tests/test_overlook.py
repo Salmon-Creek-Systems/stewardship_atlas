@@ -38,7 +38,6 @@ class OverlookFixture(unittest.TestCase):
                     {'name': 'undeclared', 'geometry_type': 'point'},
                 ],
             },
-            'cloud': {'outlets': ['webmap', 'overlook']},
             'assets': {
                 'overlook': {'type': 'outlet', 'access': ['public'], 'config': {
                     'fetch_type': 'overlook', 'bulk_threshold': 3,
@@ -53,7 +52,7 @@ class OverlookFixture(unittest.TestCase):
                            'config': {'fetch_type': 'webmap'}},
                 'admin_map': {'type': 'outlet', 'access': ['admin'], 'in_layers': ['secret'],
                               'config': {'fetch_type': 'webmap'}},
-                'unpublished': {'type': 'outlet', 'access': ['public'], 'config': {'fetch_type': 'webmap'}},
+                'unpublished': {'type': 'outlet', 'config': {'fetch_type': 'webmap'}},
             },
         }
         self.write_layer('hydrants', [pt(-123.95, 40.05, atlas_id='h1', name='H1'),

@@ -143,8 +143,8 @@ an inlet wrote it with a name. Web edits, email photos, spreadsheet matches, the
 - **Shared config:** a `gauge` entry in `shared_outlets_config.json`:
   `fetch_type: "gauge"`, `access: ["public"]`, `interaction: "interface"`, the
   default headline list (§3.2) and limits (§3.4, §3.5).
-- **Per-atlas:** add `gauge` to the atlas's assets, and to `cloud.outlets` so it
-  publishes. `tests/test_json_configs.py::test_active_atlas_configs_are_current`
+- **Per-atlas:** add `gauge` to the atlas's assets; its public `access`
+  publishes it. `tests/test_json_configs.py::test_active_atlas_configs_are_current`
   should require both on every active atlas once v1 ships.
 
 ### Output layout
@@ -329,7 +329,7 @@ A second minimap plus a strip of recent photos.
 | Built | Newest modification time under `outlets/{name}/`, or "not built" |
 | Status | **Current**: no input layer file is newer than the build. **Needs rebuild**: an input is newer. **Built**: no declared inputs, so it can't be judged. |
 
-- **Links only for public outlets that are in `cloud.outlets`.** Protected outlets
+- **Links only for public outlets.** Protected outlets
   are listed by name and tier with no URL. The page never links into `admin/`,
   `internal/`, `technical/` or `staging/`.
 - Inputs come from the outlet's `in_layers` / `in_layer`
@@ -381,7 +381,7 @@ Each slice is shippable on its own.
    the products table. Pure Python, unit-testable against fixture delta trees.
 3. **Maps.** The change map and the photo map/strip, with the derived GeoJSON and
    the property allowlists.
-4. **Roll-out.** Add to every active atlas and its `cloud.outlets`, extend the
+4. **Roll-out.** Add to every active atlas, extend the
    config test, add the `atlas_full_refresh.sh` step and leak check, link from
    the public console, and add a help page (`help/progress_report.md`, audience
    `user`, linked from `user_manual.md`, as `tests/test_help_docs.py` requires).
