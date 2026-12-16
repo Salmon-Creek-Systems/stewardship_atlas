@@ -2,12 +2,14 @@
 <!-- audience: admin -->
 <!-- section: managing -->
 
-Anyone can start a new atlas at **https://fireatlas.org/create** — a
-neighbourhood, a parcel, a preserve, a field trip.
+Start a new atlas at **https://fireatlas.org/create** — a neighborhood, a
+parcel, a preserve, a field trip. Creating an atlas needs a Salmon Creek
+Systems admin login: the page asks you to log in before you start.
 
 1. Enter an **Atlas Name** (e.g. *Salmon Creek VFD*). An **Atlas ID** is filled
    in from it; this becomes part of the atlas's web address, so keep it short.
-2. Pick a **Starter** — the kind of data the atlas starts with. For example,
+2. Pick a **Starter** — the kind of data the atlas starts with. Click it to see
+   every starter with the layers it includes, then click one to choose it. For example,
    *Field Trip* comes with roads and creeks tuned for zooming in and out, recent
    iNaturalist sightings, and photos by email.
 3. Mark the area, in one of three ways:

@@ -1,10 +1,13 @@
 // Auth (cloud, task 6): every API auth failure is a 401. "login_required" goes
 // to the login page and comes back here; "forbidden" (logged in, lacking the
 // role) just says so. Harmless where the API never sends 401s (the box).
+// A caller that handles its own 401 passes { atlasAuthRedirect: false } in
+// init, so leaving the page can't throw away what was typed (/create did).
 (function () {
     const realFetch = window.fetch.bind(window);
     window.fetch = async function (input, init) {
         const response = await realFetch(input, init);
+        if (init && init.atlasAuthRedirect === false) return response;
         if (response.status === 401) {
             let body = null;
             try { body = await response.clone().json(); } catch (e) { /* not ours */ }

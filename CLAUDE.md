@@ -101,6 +101,7 @@ The full record is in `documents/cloud_native_plan.md` (Phase 4). These are the 
   - **Request vs job:** the request does the quick checks; the runner re-checks that the name is free, because two creates seconds apart both pass the request's check.
   - **Uploads:** an uploaded boundary is stored beside the job at `{slug}/jobs/{id}.boundary.geojson`.
   - **The page:** a site asset (`local/create/index.html`) that calls `/api` and polls `/job-status`.
+  - **Login first (2026-12-16):** the page checks `/api/me` on load, sends a logged-out visitor to the login (`next=/create`), and tells a non-scs-admin account it can't create. `shared_utils.js` wraps `fetch` and sends the page to the login on any `login_required` 401, which threw away a filled-in form at submit; a call that handles its own 401 passes `atlasAuthRedirect: false` (the `create_atlas` POST does). The starter picker is a modal listing each starter's layer names (`/create-starters` returns `layers`).
   - **SES:** the address is registered only when `ATLAS_ENV=prod` and the creator is logged in. This is the gate for anonymous creates, which Scot may allow later.
   - **`port: 9000`:** stays in new atlases only because `build_atlas_from_geojson` requires the key.
 - **Job runners are `(job, report)`.** `report(message)` appends to the job status's `progress`, and a rerun resets it. Every runner takes it; only create reports so far.

@@ -1217,7 +1217,7 @@ async def list_starters():
     webapp; a bare /starters path would fall through to the atlas-slug
     redirect and 302 instead.
 
-    Returns [{key, label, description}], with 'simple' first when present.
+    Returns [{key, label, description, layers}], with 'simple' first when present.
     """
     starters = []
     for path in sorted(_starter_dir().glob("*_starter.json")):
@@ -1228,10 +1228,14 @@ async def list_starters():
         except (json.JSONDecodeError, OSError) as e:
             logging.warning(f"Skipping unreadable starter {path.name}: {e}")
             continue
+        layers = data.get("layers") or {}
         starters.append({
             "key": key,
             "label": data.get("label", key),
             "description": data.get("description", ""),
+            # Names only, in the starter's order, for the picker's summary line.
+            "layers": list(layers) if isinstance(layers, dict)
+                      else [layer.get("name") for layer in layers if isinstance(layer, dict)],
         })
     starters.sort(key=lambda s: (s["key"] != "simple", s["label"]))
     return {"status": "success", "starters": starters}
