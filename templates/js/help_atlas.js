@@ -22,6 +22,15 @@ if (typeof document !== 'undefined') {
     document.addEventListener('DOMContentLoaded', function () {
         var atlas = helpAtlasName(window.location.search);
         if (!atlas) return;
+        // Carry ?atlas= on to other help pages (the index's links, "see also"
+        // links), since the console's sidebar opens the index with it.
+        document.querySelectorAll('.help-page-content a[href]').forEach(function (a) {
+            var href = a.getAttribute('href');
+            if (/^[a-z]+:|^\/\/|^#/i.test(href) || !/\.html(#|$)/.test(href)) return;
+            var hash = href.indexOf('#') === -1 ? '' : href.slice(href.indexOf('#'));
+            var path = hash ? href.slice(0, href.indexOf('#')) : href;
+            a.setAttribute('href', path + '?atlas=' + encodeURIComponent(atlas) + hash);
+        });
         document.querySelectorAll('.help-page-content code').forEach(function (code) {
             // "Put your atlas's ID in place of ATLASNAME" has nothing left to say.
             if (code.textContent === ATLAS_PLACEHOLDER) {

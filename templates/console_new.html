@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="/local/css/console_new.css">
     <script src="/local/js/auth_link.js"></script>
     <script src="/local/js/version_badge.js"></script>
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 </head>
 <body>
 
@@ -45,13 +47,21 @@
         </div>
 
         <div class="sb-section" id="sb-help-section">
-            <button class="sb-toggle" aria-expanded="true">
-                <span>Help</span>
-                <svg class="chevron" width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
+            <div class="sb-heading">About This Atlas</div>
             <ul class="sb-list">
                 <li><a href="/local/documents/about.html">About</a></li>
-                <li><a href="/local/documents/help/index.html">Help</a></li>
+                <li class="sb-sub">
+                    <button class="sb-subtoggle" aria-expanded="true">
+                        <span>Help</span>
+                        <svg class="chevron" width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <ul class="sb-sublist">
+                        <li><a data-help-atlas href="/local/documents/help/getting_started.html" target="_blank">Getting Started</a></li>
+                        <li><a href="/local/documents/user_manual.html" target="_blank">User Manual</a></li>
+                        <li><a href="/local/documents/admin_manual.html" target="_blank">Admin Manual</a></li>
+                        <li><a data-help-atlas href="/local/documents/help/index.html" target="_blank">All Help Topics</a></li>
+                    </ul>
+                </li>
                 <li><a href="../internal/">Internal</a></li>
                 <li><a href="../../../../staging/outlets/console/admin/">Admin</a></li>
                 <li><a href="/local/documents/contact.html">Contact</a></li>
@@ -94,6 +104,12 @@
         <div class="panel-label" id="panel-label" style="display:none"></div>
         <ul class="layer-list" id="layers-list"></ul>
         <div id="usecases-container"></div>
+        <section class="area-panel" id="area-panel" hidden>
+            <div class="area-heading">Atlas Area</div>
+            <div class="area-map" id="area-map"></div>
+            <div class="area-meta" id="area-meta"></div>
+            <a class="area-download" id="area-download" href="#">Download Atlas Area GeoJSON</a>
+        </section>
     </main>
 </div>
 
@@ -157,10 +173,21 @@
 </div>
 
 <div id="mobile-panel-help" class="mobile-panel" style="display:none">
-    <div class="mp-heading">Help</div>
+    <div class="mp-heading">About This Atlas</div>
     <ul class="mp-list">
         <li><a href="/local/documents/about.html">About</a></li>
-        <li><a href="/local/documents/help/index.html">Help</a></li>
+        <li class="sb-sub">
+            <button class="sb-subtoggle" aria-expanded="true">
+                <span>Help</span>
+                <svg class="chevron" width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <ul class="sb-sublist">
+                <li><a data-help-atlas href="/local/documents/help/getting_started.html" target="_blank">Getting Started</a></li>
+                <li><a href="/local/documents/user_manual.html" target="_blank">User Manual</a></li>
+                <li><a href="/local/documents/admin_manual.html" target="_blank">Admin Manual</a></li>
+                <li><a data-help-atlas href="/local/documents/help/index.html" target="_blank">All Help Topics</a></li>
+            </ul>
+        </li>
         <li><a href="../internal/">Internal</a></li>
         <li><a href="../../../../staging/outlets/console/admin/">Admin</a></li>
         <li><a href="/local/documents/contact.html">Contact</a></li>
@@ -509,6 +536,18 @@ document.addEventListener('DOMContentLoaded', function() {
             const expanded = toggle.getAttribute('aria-expanded') === 'true';
             toggle.setAttribute('aria-expanded', String(!expanded));
             if (body) body.style.display = expanded ? 'none' : '';
+        });
+    });
+});
+
+// Help inside About This Atlas: a collapsible list within the section.
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.sb-subtoggle').forEach(function(toggle) {
+        toggle.addEventListener('click', function() {
+            const list = toggle.nextElementSibling;
+            const expanded = toggle.getAttribute('aria-expanded') === 'true';
+            toggle.setAttribute('aria-expanded', String(!expanded));
+            list.hidden = expanded;
         });
     });
 });
@@ -1457,6 +1496,56 @@ function renderUseCases(useCases) {
     });
 }
 
+// ── Atlas area (admin) ───────────────────────────────────
+// The atlas bbox on a USGS Topo basemap, and a download of exactly that
+// FeatureCollection (outlets.atlas_area_feature) for use as a region elsewhere.
+function renderAtlasArea(fc) {
+    var panel = document.getElementById('area-panel');
+    var feature = fc.features[0];
+    var p = feature.properties;
+    var b = p.bbox;
+    panel.hidden = false;
+
+    document.getElementById('area-meta').textContent =
+        p.area_acres.toLocaleString() + ' acres (' + p.area_km2.toLocaleString() + ' km²) · ' +
+        'W ' + b.west.toFixed(4) + ', S ' + b.south.toFixed(4) +
+        ', E ' + b.east.toFixed(4) + ', N ' + b.north.toFixed(4);
+
+    var link = document.getElementById('area-download');
+    var blob = new Blob([JSON.stringify(fc, null, 2)], { type: 'application/geo+json' });
+    link.href = URL.createObjectURL(blob);
+    link.download = p.atlas + '_area.geojson';
+
+    if (typeof maplibregl === 'undefined') return;   // CDN blocked: the download still works
+    var map = new maplibregl.Map({
+        container: 'area-map',
+        style: {
+            version: 8,
+            sources: {
+                topo: {
+                    type: 'raster', tileSize: 256, maxzoom: 16,
+                    tiles: ['https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}']
+                },
+                area: { type: 'geojson', data: fc }
+            },
+            layers: [
+                { id: 'topo', type: 'raster', source: 'topo' },
+                { id: 'area-fill', type: 'fill', source: 'area',
+                  paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.2 } },
+                { id: 'area-line', type: 'line', source: 'area',
+                  paint: { 'line-color': '#1d4ed8', 'line-width': 2 } }
+            ]
+        },
+        bounds: [[b.west, b.south], [b.east, b.north]],
+        fitBoundsOptions: { padding: 30 },
+        attributionControl: false,
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false
+    });
+    map.touchZoomRotate.disableRotation();
+}
+
 // ── Main init ────────────────────────────────────────────
 function initializePage(data) {
     swalename    = data.swaleName;
@@ -1698,6 +1787,14 @@ function initializePage(data) {
     if (data.useCases && data.useCases.length > 0) {
         renderUseCases(data.useCases);
     }
+
+    // Atlas area map + download (administration only)
+    if (data.atlasArea) renderAtlasArea(data.atlasArea);
+
+    // Help links carry ?atlas= so help pages turn ATLASNAME into live links.
+    document.querySelectorAll('a[data-help-atlas]').forEach(function(a) {
+        a.href = a.getAttribute('href') + '?atlas=' + encodeURIComponent(data.swaleName);
+    });
 
     // TECHNICAL: Add Layer button + live log
     if (data.consoleType === 'TECHNICAL') {

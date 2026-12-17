@@ -1,6 +1,6 @@
 # Getting Started with Your New Atlas
-<!-- audience: admin -->
-<!-- section: managing -->
+<!-- audience: user -->
+<!-- section: viewing -->
 
 A first tour for someone who has just been given an atlas to look after. It
 takes about 20 minutes: look around, make one change, and publish it.

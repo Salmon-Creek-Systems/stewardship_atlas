@@ -164,6 +164,16 @@ a.topbar-version-older:hover { text-decoration: underline; }
 
 .sb-toggle:hover { background: var(--surface-2); }
 
+/* A section title that doesn't collapse (About This Atlas). */
+.sb-heading {
+  padding: 9px 13px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-label);
+}
+
 .chevron {
   flex-shrink: 0;
   color: var(--text-muted);
@@ -210,12 +220,11 @@ a.topbar-version-older:hover { text-decoration: underline; }
 #sb-help-section {
   background: #f1faf4;
 }
-#sb-help-section .sb-toggle {
+#sb-help-section .sb-heading {
   background: #d8f0e3;
   color: #1a5c37;
   border-bottom: 1px solid #bce0cc;
 }
-#sb-help-section .sb-toggle:hover { background: #c9ebd8; }
 
 /* ── Publish / versions ──────────────────────────────── */
 
@@ -791,3 +800,57 @@ a.topbar-version-older:hover { text-decoration: underline; }
 .modal-head .modal-title { margin-right: auto; }
 
 .dd-item-help { color: var(--blue); border-top: 1px solid var(--border); }
+
+/* ── Atlas area (admin) ──────────────────────────────── */
+
+.area-panel { margin-top: 24px; }
+
+.area-heading {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.area-map {
+  width: 100%;
+  max-width: 560px;
+  height: 300px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.area-meta {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 6px 0;
+}
+
+.area-download { font-size: 13px; }
+
+/* ── Help list inside About This Atlas ───────────────── */
+
+.sb-subtoggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 2px;
+  background: none;
+  border: none;
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.sb-subtoggle:hover { color: var(--blue); }
+.sb-subtoggle[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
+
+.sb-sublist { padding-left: 14px; }
+.sb-sublist li { padding: 0; }
+.sb-list .sb-sublist li a,
+.mp-list .sb-sublist li a { font-size: 12.5px; }

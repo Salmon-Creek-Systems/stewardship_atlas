@@ -5,7 +5,8 @@ sharing what you see, and getting maps and data to take with you. Most of it
 needs no login; a few maps and downloads are kept for the atlas's members.
 
 Each section is an overview that points to a short how-to page for the details.
-If you look after an atlas — editing its data, publishing it — see the
+New to the atlas? [Getting Started with Your New Atlas](help/getting_started.md)
+is a short first tour. If you look after an atlas — editing its data, publishing it — see the
 [Administrator Manual](admin_manual.md).
 
 ---

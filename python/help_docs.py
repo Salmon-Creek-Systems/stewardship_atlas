@@ -99,10 +99,14 @@ def read_help_page(path):
     }
 
 
+# Pages listed first in their section, ahead of the alphabetical rest.
+PINNED_FIRST = ('getting_started',)
+
+
 def read_help_pages(help_dir):
-    """Every help page in a directory, sorted by title."""
+    """Every help page in a directory: pinned pages first, then by title."""
     pages = [read_help_page(p) for p in Path(help_dir).glob('*.md')]
-    return sorted(pages, key=lambda p: p['title'].lower())
+    return sorted(pages, key=lambda p: (p['stem'] not in PINNED_FIRST, p['title'].lower()))
 
 
 def group_by_section(pages, audiences=AUDIENCES):
@@ -122,20 +126,6 @@ def group_by_section(pages, audiences=AUDIENCES):
     if others:
         groups.append((OTHER_HEADING, others))
     return groups
-
-
-def use_case_groups(pages, audiences, atlas=None):
-    """The console's help list: [{'name': heading, 'cases': [{'name', 'uri'}]}].
-
-    With `atlas`, links carry ?atlas=, which fills in a page's ATLASNAME
-    addresses (templates/js/help_atlas.js).
-    """
-    query = f'?atlas={atlas}' if atlas else ''
-    return [
-        {'name': heading,
-         'cases': [{'name': p['title'], 'uri': p['url'] + query} for p in members]}
-        for heading, members in group_by_section(pages, audiences)
-    ]
 
 
 def help_index_content(pages, manual_links):

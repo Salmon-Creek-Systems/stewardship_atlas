@@ -1,5 +1,6 @@
 import subprocess, math, string, shutil
 import json, csv
+import datetime
 from html import escape as html_escape
 import re
 import sys,os,time
@@ -2327,6 +2328,46 @@ def atlas_icons(config):
         return []
 
 
+EARTH_RADIUS_KM = 6371.0088
+ACRES_PER_KM2 = 247.105381
+
+
+def atlas_area_feature(config, today=None):
+    """The atlas's bbox as a one-Feature FeatureCollection, for the admin
+    console's area panel and its "Download Atlas Area GeoJSON" link.
+
+    The geometry is the dataswale bbox rectangle (not the original boundary
+    polygon), so it drops straight into another atlas's regions upload. Area is
+    exact for a lat/lon rectangle on a sphere: R² · Δλ · (sin φn − sin φs).
+    """
+    bbox = config['dataswale']['bbox']
+    west, south, east, north = bbox['west'], bbox['south'], bbox['east'], bbox['north']
+    area_km2 = (EARTH_RADIUS_KM ** 2 * math.radians(east - west)
+                * (math.sin(math.radians(north)) - math.sin(math.radians(south))))
+    props = {'atlas': config['name']}
+    for key in ('title', 'description'):
+        if config.get(key):
+            props[key] = config[key]
+    props.update({
+        'bbox': {'west': west, 'south': south, 'east': east, 'north': north},
+        'area_km2': round(area_km2, 3),
+        'area_acres': round(area_km2 * ACRES_PER_KM2, 1),
+        'atlas_url': config.get('base_url', ''),
+        'version': config.get('version_string', 'staging'),
+        'generated': (today or datetime.date.today()).isoformat(),
+        'source': 'Stewardship Atlas',
+    })
+    return {
+        'type': 'FeatureCollection',
+        'features': [{
+            'type': 'Feature',
+            'properties': props,
+            'geometry': {'type': 'Polygon', 'coordinates': [[
+                [west, north], [east, north], [east, south], [west, south], [west, north]]]},
+        }],
+    }
+
+
 def make_console_html(config,
                       displayed_interfaces=[], displayed_downloads=[], displayed_inlets=[], displayed_versions=[], spreadsheets={},
                       admin_controls=[], console_type='ADMINISTRATION', panel_header="", use_cases=[],
@@ -2366,6 +2407,7 @@ def make_console_html(config,
         'interfaces': displayed_interfaces,
         'downloads': displayed_downloads,
         'useCases': use_cases,
+        'atlasArea': atlas_area_feature(config) if console_type == 'ADMINISTRATION' else None,
         'spreadsheets': spreadsheets,
         'layers': displayed_inlets,
         'webmapAvailable': webmap_available,
@@ -2476,20 +2518,14 @@ def make_swale_html(config, outlet_config, store_materialized=True, template_nam
         # and ac.get('interaction') == 'interface'
     ]
     
-    # Help pages: each documents/help/*.md carries an audience and a section tag (help_docs).
-    app_docs_path = versioning.atlas_path(config, version='app') / 'documents' / 'help'
-    help_pages = help_docs.read_help_pages(app_docs_path)
-
     # The help pages, manuals and the about/contact pages are site-wide, built
     # from this repo by python/site_assets.py and published once to /local/ by
     # scripts/publish_site_assets.py. They used to be generated here into the
     # shared local/ tree, where the last atlas to materialize decided whose name
     # they carried (#181).
 
-    # Console help lists, grouped by section: the internal console shows the
-    # user-facing pages, the admin console the user and admin ones.
-    user_cases = help_docs.use_case_groups(help_pages, ('user',), atlas=config['name'])
-    admin_cases = help_docs.use_case_groups(help_pages, ('user', 'admin'), atlas=config['name'])
+    # The admin and internal consoles no longer list help topics in the main
+    # panel: the sidebar's About This Atlas section links the help index.
 
     # Generate technical view — log panel is populated live via /log endpoint on page load
     technical_html = make_console_html(
@@ -2524,7 +2560,7 @@ def make_swale_html(config, outlet_config, store_materialized=True, template_nam
         spreadsheets = config['spreadsheets'],
         displayed_versions=[str(v)for v in config.get('dataswale', {}).get('versions', [])],
         admin_controls=[],
-        use_cases=admin_cases,
+        use_cases=[],
         template_name=template_name
     )
     
@@ -2538,13 +2574,13 @@ def make_swale_html(config, outlet_config, store_materialized=True, template_nam
     internal_html = make_console_html(
         config,
         console_type='INTERNAL',
-        panel_header = 'Help and How-To',
+        panel_header = '',
         displayed_interfaces=internal_interfaces,
         displayed_downloads=internal_downloads,
         displayed_inlets=[],
         displayed_versions=[str(v) for v in config.get('dataswale', {}).get('versions', [])],
         admin_controls=[],
-        use_cases=user_cases,
+        use_cases=[],
         template_name=template_name
     )
     

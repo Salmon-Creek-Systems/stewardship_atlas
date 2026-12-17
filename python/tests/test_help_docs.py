@@ -110,6 +110,23 @@ class TestInAppLinks(unittest.TestCase):
                                       f"no '#{anchor}' heading in {md.name}")
         self.assertGreater(found, 20, "expected the templates to carry help links")
 
+    def test_console_help_list_leads_with_getting_started(self):
+        # Desktop sidebar and mobile panel: About This Atlas holds a Help list
+        # whose first item is Getting Started. The page is for every console,
+        # so it must be tagged audience: user.
+        text = (REPO / 'templates' / 'console_new.html').read_text(encoding='utf-8')
+        link = '<li><a data-help-atlas href="/local/documents/help/getting_started.html"'
+        for block_id in ('sb-help-section', 'mobile-panel-help'):
+            with self.subTest(block=block_id):
+                start = text.index(f'id="{block_id}"')
+                section = text[start:text.index('</div>', text.index('class="sb-sublist"', start))]
+                self.assertIn('About This Atlas', section)
+                sub = section[section.index('class="sb-sublist"'):]
+                self.assertEqual(sub.index(link), sub.index('<li>'),
+                                 "Getting Started should be the Help list's first item")
+        page = help_docs.read_help_page(HELP / 'getting_started.md')
+        self.assertEqual(page['audience'], 'user')
+
     def test_edit_page_help_targets_exist(self):
         for action, stem in help_docs.EDIT_PAGE_HELP.items():
             with self.subTest(action=action):
@@ -151,11 +168,15 @@ class TestHelpDocsHelpers(unittest.TestCase):
     def test_grouping_filters_by_audience_and_untagged_counts_as_user(self):
         pages = [{'title': 'A', 'audience': 'admin', 'section': 'managing', 'stem': 'a', 'url': 'u/a'},
                  {'title': 'B', 'audience': None, 'section': 'managing', 'stem': 'b', 'url': 'u/b'}]
-        self.assertEqual(help_docs.use_case_groups(pages, ('user',)),
-                         [{'name': 'Managing Datasets', 'cases': [{'name': 'B', 'uri': 'u/b'}]}])
-        self.assertEqual(len(help_docs.use_case_groups(pages, ('user', 'admin'))[0]['cases']), 2)
-        self.assertEqual(help_docs.use_case_groups(pages, ('user',), atlas='sfm')[0]['cases'][0]['uri'],
-                         'u/b?atlas=sfm')
+        self.assertEqual([p['stem'] for _, m in help_docs.group_by_section(pages, ('user',)) for p in m],
+                         ['b'])
+        self.assertEqual(len(help_docs.group_by_section(pages, ('user', 'admin'))[0][1]), 2)
+
+    def test_getting_started_leads_the_first_section_of_the_index(self):
+        groups = help_docs.group_by_section(help_docs.read_help_pages(HELP))
+        heading, members = groups[0]
+        self.assertEqual(heading, help_docs.SECTION_HEADINGS[help_docs.SECTIONS[0]])
+        self.assertEqual(members[0]['stem'], 'getting_started')
 
     def test_slugify_matches_markdown_toc(self):
         self.assertEqual(help_docs.slugify('The Web Map'), 'the-web-map')
