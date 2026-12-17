@@ -8,13 +8,14 @@ Systems admin login: the page asks you to log in before you start.
 
 1. Enter an **Atlas Name** (e.g. *Salmon Creek VFD*). An **Atlas ID** is filled
    in from it; this becomes part of the atlas's web address, so keep it short.
-2. Pick the **Starter layers** — the data the atlas starts with. Click the
-   choice to see every set with the layers it includes, then click one to
+2. Choose a **starting layers kit**: the data the atlas starts with. Click the
+   choice to see every kit with the layers it includes, then click one to
    choose it. For example, *Field Trip* comes with roads and creeks tuned for
    zooming in and out, recent iNaturalist sightings, and photos by email.
-3. Mark the area. Use **Current view** to go to a place or change the basemap,
-   then one of:
-   - **Draw area**: click **Draw Area** and drag a rectangle on the map,
+3. Define the area. Find it with the **Current view** panel at the bottom left
+   (go to a place, or change the basemap), then use one of:
+   - **Draw area**: click **Draw Area**, then click the corners of your area on
+     the map and click the first corner again to finish,
    - **Upload area**: a GeoJSON boundary, such as a parcel, preserve or
      watershed outline, or
    - **Enter area**: type the corner coordinates.
@@ -24,14 +25,15 @@ Systems admin login: the page asks you to log in before you start.
 ## Starting from an invite link
 
 If Salmon Creek Systems sent you an invite link, open it: the page walks you
-through four numbered steps on the left.
+through five numbered steps on the right.
 
 1. **Name your atlas.** Keep the Atlas ID short and simple.
 2. **Sign in** with Google, or make a username and password and then sign in
    with it. This account becomes your atlas's admin.
-3. **Pick starter layers and your area, then click Build my atlas.** The
-   build takes a few minutes.
-4. **Fill in the onboarding form** while it builds: it opens by itself, with
+3. **Choose a starting layers kit.**
+4. **Define the area** (draw it, upload it or enter it, as above), then click
+   **Build my atlas**. The build takes a few minutes.
+5. **Fill in the onboarding form** while it builds: it opens by itself, with
    your atlas name and link filled in. Leave the link as it is. When you've
    submitted it, click **I've submitted it**. Once your atlas is ready,
    closing the form takes you to its admin console, where you can add your
@@ -44,7 +46,7 @@ An invite builds one atlas. If yours has expired, ask for a new one.
 - A web map, edit pages and a console
 - An email address — *atlas-id*@fireatlas.org — for
   [sending in geotagged photos](email_photo_submission.md)
-- The starter layers, filled in for your area
+- The starting layers kit's layers, filled in for your area
 
 Printable runbooks aren't built at creation; ask for them once the atlas is set
 up.

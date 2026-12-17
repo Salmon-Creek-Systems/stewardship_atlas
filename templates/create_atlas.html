@@ -28,6 +28,16 @@
         .subpanel-label { display: block; font-size: 12px; margin: 6px 0 2px; }
         .subpanel-label:first-of-type { margin-top: 0; }
         .subpanel-hint { font-size: 11px; color: #666; margin-top: 3px; }
+        .area-intro { margin: 0 0 4px; font-size: 12px; color: #555; }
+        .area-way { border-left: 4px solid #2a6; background: #f6fbf8; }
+        #way-upload { border-left-color: #2b6cb0; background: #f5f8fc; }
+        #way-enter { border-left-color: #b7791f; background: #fcf9f3; }
+        .area-or { text-align: center; font-size: 11px; color: #888; text-transform: uppercase;
+                   letter-spacing: 0.08em; margin: 4px 0 -2px; }
+        #view-panel { position: absolute; left: 10px; bottom: 30px; width: 270px; z-index: 1000;
+                      font-family: var(--font, 'IBM Plex Sans', Arial, sans-serif); box-sizing: border-box;
+                      box-shadow: 0 1px 4px rgba(0,0,0,0.25); margin: 0; }
+        @media (max-width: 640px) { #view-panel { width: calc(100vw - 20px); bottom: 24px; } }
         /* Until /api/me says who you are, only the title and the login check show. */
         #controls.auth-pending > .control-panel:not(.title-panel):not(#auth-panel) { display: none; }
         #auth-panel { font-size: 13px; }
@@ -68,7 +78,7 @@
         <!-- Partner onboarding (/create?invite=…): hidden on plain /create. -->
         <div id="onboard-welcome" class="control-panel onboard" style="display:none;">
             <strong id="onboard-partner"></strong>
-            <p style="margin:4px 0 0 0; font-size:13px;">Four steps, top to bottom: name your atlas, sign in, pick starter layers and your area and build, then fill in the onboarding form while it builds.</p>
+            <p style="margin:4px 0 0 0; font-size:13px;">Five steps, top to bottom: name your atlas, sign in, choose a starting layers kit, define the area and build, then fill in the onboarding form while it builds.</p>
             <div id="onboard-invite-error" class="onboard-error" style="display:none;"></div>
         </div>
         <div class="control-panel" id="auth-panel">Checking your login&hellip;</div>
@@ -99,51 +109,40 @@
             </div>
         </div>
 
-        <!-- Step 3 (on an invite): starter layers, the area, and the build, in one panel. -->
-        <div class="control-panel" id="area-panel">
-            <div class="onboard onboard-step" style="display:none;">3. Starter layers and area</div>
-            <label>Starter layers:</label>
+        <!-- Step 3 (on an invite): the starting layers kit. -->
+        <div class="control-panel" id="kit-panel">
+            <div class="onboard onboard-step" style="display:none;">3. Choose Starting Layers Kit</div>
+            <label class="plain-only">Starting layers kit:</label>
             <!-- The picker (starter-modal) sets this hidden select and fires
                  'change', so everything that reads starterSelect.value is unchanged. -->
             <select id="starter-select" class="input-field" hidden></select>
-            <button type="button" id="starter-button" class="input-field">Loading starter layers&hellip;</button>
+            <button type="button" id="starter-button" class="input-field">Loading starting layers kits&hellip;</button>
             <div id="starter-description" style="font-size:12px; color:#666; margin-top:4px;"></div>
+        </div>
 
-            <div class="subpanel">
-                <div class="subpanel-title">Current view</div>
-                <label for="location-input" class="subpanel-label">Go to:
-                    <a href="/local/documents/help/go_to_location.html" target="_blank" title="Help: going to a location" style="font-size:12px;">?</a>
-                </label>
-                <div style="display:flex; gap:4px;">
-                    <input type="text" id="location-input" class="input-field" style="flex:1; min-width:0;"
-                           placeholder="40.24, -123.96 · Google Maps link">
-                    <button id="go-location-btn" class="button">Go</button>
-                </div>
-                <label for="basemap-select" class="subpanel-label">Basemap:</label>
-                <select id="basemap-select" class="input-field">
-                    <option value="terrain" selected>OpenMapTiles Terrain</option>
-                    <option value="satellite">Satellite (ESRI)</option>
-                    <option value="usgs">USGS Topo</option>
-                    <option value="shaded-relief">USGS Shaded Relief</option>
-                </select>
-            </div>
+        <!-- Step 4 (on an invite): the area, three ways, then the build. -->
+        <div class="control-panel" id="area-panel">
+            <div class="onboard onboard-step" style="display:none;">4. Define the Area</div>
+            <label class="plain-only">Define the area:</label>
+            <p class="area-intro">Use one of these. Find your area with <em>Current view</em>, bottom left.</p>
 
-            <div class="subpanel">
+            <div class="subpanel area-way" id="way-draw">
                 <div class="subpanel-title">Draw area</div>
                 <div style="display:flex; gap:6px;">
                     <button id="draw-btn" class="button" style="flex:1;">Draw Area</button>
                     <button id="clear-btn" class="button" style="flex:1;" disabled>Clear</button>
                 </div>
+                <div class="subpanel-hint">Click the corners of your area on the map; click the first one again to finish.</div>
             </div>
-
-            <div class="subpanel">
+            <div class="area-or">or</div>
+            <div class="subpanel area-way" id="way-upload">
                 <div class="subpanel-title">Upload area</div>
-                <input type="file" id="boundary-file" accept=".geojson,.json,application/geo+json,application/json" class="input-field" style="width:100%; font-size:12px;" aria-label="Upload a GeoJSON boundary">
+                <input type="file" id="boundary-file" accept=".geojson,.json,application/geo+json,application/json" class="input-field" style="width:100%; box-sizing:border-box; font-size:12px;" aria-label="Upload a GeoJSON boundary">
                 <div class="subpanel-hint">A GeoJSON boundary: a parcel, preserve or watershed outline.</div>
                 <div id="boundary-summary" style="font-size:12px; margin-top:4px;"></div>
             </div>
-
-            <div class="subpanel">
+            <div class="area-or">or</div>
+            <div class="subpanel area-way" id="way-enter">
                 <div class="subpanel-title">Enter area</div>
                 <div style="text-align:center; margin-bottom:2px;">
                     <input type="number" id="bbox-north" step="any" placeholder="N" style="width:72px; text-align:center;" class="input-field">
@@ -156,9 +155,10 @@
                 <div style="text-align:center;">
                     <input type="number" id="bbox-south" step="any" placeholder="S" style="width:72px; text-align:center;" class="input-field">
                 </div>
+                <div class="subpanel-hint">Corner coordinates in decimal degrees.</div>
             </div>
 
-            <button id="submit-btn" class="button" style="width:100%; background:#2a6; margin-top:8px;" disabled>Create Atlas</button>
+            <button id="submit-btn" class="button" style="width:100%; background:#2a6; margin-top:10px;" disabled>Create Atlas</button>
         </div>
 
         <div id="progress-panel" class="control-panel" style="display:none;">
@@ -172,7 +172,7 @@
         </div>
 
         <div id="onboard-form" class="control-panel onboard" style="display:none;">
-            <div class="onboard-step">4. Onboarding form</div>
+            <div class="onboard-step">5. Onboarding form</div>
             <p style="margin:0 0 6px 0; font-size:13px;">Tell us about your organization while your atlas builds. The form opens with your atlas name and link filled in; keep the link as it is.</p>
             <button id="onboard-open-form" class="button" style="width:100%;" disabled>Open the form</button>
             <div id="onboard-form-status" style="font-size:13px; margin-top:6px;"></div>
@@ -180,6 +180,26 @@
     </div>
 
     <div id="map"></div>
+
+    <!-- Current view: finding the area, on its own at the bottom left of the map. -->
+    <div id="view-panel" class="control-panel">
+        <div class="subpanel-title">Current view</div>
+        <label for="location-input" class="subpanel-label">Go to:
+            <a href="/local/documents/help/go_to_location.html" target="_blank" title="Help: going to a location" style="font-size:12px;">?</a>
+        </label>
+        <div style="display:flex; gap:4px;">
+            <input type="text" id="location-input" class="input-field" style="flex:1; min-width:0;"
+                   placeholder="40.24, -123.96 · Google Maps link">
+            <button id="go-location-btn" class="button">Go</button>
+        </div>
+        <label for="basemap-select" class="subpanel-label">Basemap:</label>
+        <select id="basemap-select" class="input-field">
+            <option value="terrain" selected>OpenMapTiles Terrain</option>
+            <option value="satellite">Satellite (ESRI)</option>
+            <option value="usgs">USGS Topo</option>
+            <option value="shaded-relief">USGS Shaded Relief</option>
+        </select>
+    </div>
 
     <div id="onboard-form-modal" style="display:none;">
         <div class="onboard-modal-box">
@@ -197,7 +217,7 @@
 
     <div id="starter-modal" role="dialog" aria-modal="true" aria-labelledby="starter-modal-title">
         <div class="starter-dialog">
-            <h3><span id="starter-modal-title">Choose starter layers</span>
+            <h3><span id="starter-modal-title">Choose a starting layers kit</span>
                 <button type="button" class="starter-close" aria-label="Close">&times;</button></h3>
             <div id="starter-options"></div>
         </div>
@@ -296,7 +316,7 @@
     function updateStarterDescription() {
         const s = starters.find(s => s.key === starterSelect.value);
         starterDesc.textContent = s ? s.description : '';
-        starterButton.textContent = (s ? s.label : 'Choose starter layers') + ' \u25BE';
+        starterButton.textContent = (s ? s.label : 'Choose a starting layers kit') + ' \u25BE';
     }
     starterSelect.addEventListener('change', updateStarterDescription);
 
@@ -362,8 +382,8 @@
             updateStarterDescription();
         })
         .catch(e => {
-            starterButton.textContent = 'No starter layers';
-            starterDesc.textContent = 'Could not load starter layers: ' + e.message;
+            starterButton.textContent = 'No starting layers kits';
+            starterDesc.textContent = 'Could not load starting layers kits: ' + e.message;
         });
 
     document.getElementById('basemap-select').addEventListener('change', function() {
@@ -565,7 +585,7 @@
         if (data.extent_only) lines.push(data.extent_only + ' define the extent only');
         Object.keys(data.unknown).sort().forEach(function(name) {
             lines.push('<span style="color:#c60;">' + data.unknown[name] +
-                       ' name layer &ldquo;' + name + '&rdquo;, which these starter layers do not have</span>');
+                       ' name layer &ldquo;' + name + '&rdquo;, which this kit does not have</span>');
         });
         boundarySummary.innerHTML = lines.join('<br>');
         showBoundaryOnMap(gj, b);
@@ -749,6 +769,7 @@
         const state = { invite: null, me: null, formOk: false, formSent: false, formRequired: true };
 
         document.querySelectorAll('.onboard').forEach(el => { el.style.display = ''; });
+        document.querySelectorAll('.plain-only').forEach(el => { el.style.display = 'none'; });
         document.querySelector('.title-panel h4').textContent = 'Set up your atlas';
         $('submit-btn').textContent = 'Build my atlas';
 
@@ -927,7 +948,7 @@
             state.formRequired = body.form.required;
             if (!state.formRequired) {
                 state.formOk = true;
-                $('onboard-form-status').textContent = 'Please fill it in before you build.';
+                $('onboard-form-status').textContent = 'It opens by itself when you build, or open it now.';
             }
             try {
                 const m = await fetch(API + '/me', { atlasAuthRedirect: false, cache: 'no-store' });

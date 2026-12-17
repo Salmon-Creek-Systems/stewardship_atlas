@@ -20,6 +20,7 @@
         }
         .sa-status { font-size: 13px; color: var(--text-muted); padding: 12px 0; }
         .sa-status.error { color: #b91c1c; }
+        #da-go:not(:disabled) { background: var(--red); border-color: var(--red); color: #fff; }
         .invite-link { display: flex; gap: 6px; margin-top: 4px; }
         .invite-link .field-input { font-family: var(--mono); font-size: 12px; }
         @media (max-width: 640px) {
@@ -111,7 +112,102 @@
   </div>
 </div>
 
+<!-- Delete atlas (atlas_delete.py): POST /api/superadmin/atlases/{name}/delete, scs-admin only. -->
+<div id="delete-modal" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-labelledby="da-title">
+    <div class="modal-head">
+      <h3 id="da-title" class="modal-title">Delete <span id="da-name"></span>?</h3>
+    </div>
+    <p style="margin:4px 0 0;">This removes the whole atlas: its published pages and STAC catalog,
+       its staging copy with every layer, delta and config, its archived versions and jobs,
+       and its entry in the site catalog.</p>
+    <p style="margin:8px 0 0; color: var(--text-muted);">Both buckets keep old versions
+       (private 365 days, published 90 days), so it can be restored by hand within that time.
+       Its Cognito groups, its email address and any <code>configuration/</code> file in git are left alone.</p>
+    <label class="field-label" for="da-confirm">Type <strong id="da-name2"></strong> to confirm</label>
+    <input id="da-confirm" class="field-input" type="text" autocomplete="off" spellcheck="false">
+    <div id="da-status" class="modal-status"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-sm" id="da-cancel">Cancel</button>
+      <button type="button" class="btn btn-sm btn-danger" id="da-go" disabled>Delete atlas</button>
+    </div>
+  </div>
+</div>
+
 <script>
+// ── Delete atlas ─────────────────────────────────────────
+var openDelete;
+(function() {
+    var modal = document.getElementById('delete-modal');
+    var input = document.getElementById('da-confirm');
+    var go = document.getElementById('da-go');
+    var status = document.getElementById('da-status');
+    var current = null, row = null, busy = false;
+
+    openDelete = function(name, li) {
+        current = name; row = li; busy = false;
+        document.getElementById('da-name').textContent = name;
+        document.getElementById('da-name2').textContent = name;
+        input.value = ''; input.disabled = false;
+        document.getElementById('da-cancel').textContent = 'Cancel';
+        go.disabled = true;
+        status.textContent = ''; status.className = 'modal-status';
+        modal.hidden = false;
+        input.focus();
+    };
+    function close() { if (!busy) modal.hidden = true; }
+    input.addEventListener('input', function() { go.disabled = input.value !== current; });
+    document.getElementById('da-cancel').addEventListener('click', close);
+    modal.addEventListener('click', function(e) { if (e.target === modal) close(); });
+    document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && !modal.hidden) close(); });
+
+    function total(deleted) {
+        return Object.keys(deleted || {}).reduce(function(n, k) { return n + deleted[k]; }, 0);
+    }
+    function pass(name, soFar) {
+        return fetch('/api/superadmin/atlases/' + encodeURIComponent(name) + '/delete', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirm: name })
+        }).then(function(r) {
+            return r.json().catch(function() { return {}; }).then(function(body) {
+                if (!r.ok) throw new Error(body.detail || body.error || ('HTTP ' + r.status));
+                return body;
+            });
+        }).then(function(result) {
+            var n = soFar + total(result.deleted);
+            if (!result.done) {
+                status.textContent = 'Deleting… ' + n + ' files so far.';
+                return pass(name, n);    // a big atlas takes more than one request
+            }
+            return { result: result, files: n };
+        });
+    }
+    go.addEventListener('click', function() {
+        var name = current;
+        busy = true; go.disabled = true; input.disabled = true;
+        document.getElementById('da-cancel').disabled = true;
+        status.textContent = 'Deleting…'; status.className = 'modal-status';
+        pass(name, 0).then(function(done) {
+            busy = false;
+            document.getElementById('da-cancel').disabled = false;
+            if (row) row.remove();
+            var label = document.getElementById('panel-label');
+            label.textContent = label.textContent.replace(/\((\d+)\)/, function(_, n) { return '(' + (n - 1) + ')'; });
+            status.textContent = 'Deleted ' + name + ' (' + done.files + ' files). ' +
+                (done.result.invalidation && done.result.invalidation.indexOf('not allowed') === 0
+                    ? 'Cached pages may show for a while.' : '');
+            document.getElementById('da-cancel').textContent = 'Close';
+        }).catch(function(err) {
+            busy = false;
+            document.getElementById('da-cancel').disabled = false;
+            input.disabled = false; go.disabled = input.value !== current;
+            status.textContent = 'Could not delete: ' + err.message;
+            status.className = 'modal-status is-error';
+        });
+    });
+})();
+
 // ── Atlas creation link ──────────────────────────────────
 (function() {
     var modal = document.getElementById('invite-modal');
@@ -246,6 +342,17 @@ function renderAtlases(data) {
         actions.className = 'layer-actions';
         if (atlas.current_version) actions.appendChild(linkButton(atlas.links.public_console, 'Public'));
         actions.appendChild(linkButton(atlas.links.admin_console, 'Admin'));
+        var del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn btn-sm btn-danger';
+        del.textContent = 'Delete';
+        if (atlas.active) {
+            del.disabled = true;
+            del.title = 'Active atlases can’t be deleted: take it out of config_checks.ACTIVE_ATLASES first.';
+        } else {
+            del.addEventListener('click', function() { openDelete(atlas.name, li); });
+        }
+        actions.appendChild(del);
         li.appendChild(actions);
 
         list.appendChild(li);

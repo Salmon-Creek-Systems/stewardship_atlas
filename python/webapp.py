@@ -1128,6 +1128,32 @@ async def superadmin_atlases():
             'outlets_bucket': settings['outlets_bucket']}
 
 
+class DeleteAtlasRequest(BaseModel):
+    confirm: str = ''
+
+
+@app.post("/superadmin/atlases/{atlas}/delete")
+async def superadmin_delete_atlas(atlas: str, payload: DeleteAtlasRequest, request: Request):
+    """Delete a whole atlas (atlas_delete.py). The body must repeat the name.
+
+    The path parameter is ``atlas``, not ``swalename``, on purpose: the auth
+    then sees a route that names no atlas, so only scs-admin may call it, and
+    an atlas's own admins can't delete it. A large atlas answers
+    ``done: false``; call again until it says ``done: true``.
+    """
+    import atlas_delete
+    if payload.confirm != atlas:
+        raise HTTPException(status_code=400, detail=f"Type the atlas name ({atlas}) to confirm.")
+    claims = webapp_auth.session_claims(request) or {}
+    who = claims.get('email') or claims.get('cognito:username') or 'unknown'
+    try:
+        result = await asyncio.to_thread(atlas_delete.delete_atlas, atlas, atlas_store._s3())
+    except atlas_delete.DeleteError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+    logging.warning(f"superadmin: {who} deleted atlas {atlas}: {result}")
+    return result
+
+
 @app.get("/job-status")
 async def job_status(swale: str, id: str):
     """A job's status: state queued|running|succeeded|failed, result, error."""
