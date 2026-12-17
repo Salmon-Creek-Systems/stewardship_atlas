@@ -94,8 +94,17 @@
         </div>
 
         <div id="onboard-account" class="control-panel onboard" style="display:none;">
-            <div class="onboard-step">2. Your admin account</div>
+            <div class="onboard-step">2. Admin account</div>
             <div id="onboard-signed-in" style="display:none; font-size:13px;"></div>
+            <!-- Signed in: whose account the atlas belongs to. "Someone else" is
+                 for an SCS admin driving this page on a call. -->
+            <div id="onboard-who" style="display:none; font-size:13px; margin-top:8px;">
+                <div style="font-weight:600; margin-bottom:4px;">Who will be this atlas&rsquo;s admin?</div>
+                <label style="display:block;"><input type="radio" name="onboard-who" value="me"> Me (<span id="onboard-me"></span>)</label>
+                <label style="display:block;"><input type="radio" name="onboard-who" value="email"> Someone else, by Google email</label>
+                <input type="email" id="onboard-admin-email" class="input-field" placeholder="their Gmail address" style="margin-top:4px; display:none;">
+                <div id="onboard-admin-hint" class="onboard-hint" style="display:none;">They sign in with this Google account after the build (a link to send them appears then).</div>
+            </div>
             <div id="onboard-sign-in">
                 <a id="onboard-google" class="button link-button" style="display:block; text-align:center; margin-bottom:6px;">Sign in with Google</a>
                 <details id="onboard-password">
@@ -169,6 +178,18 @@
         <div id="loading-progress" class="progress-bar" style="display:none;">
             <div class="progress-fill"></div>
             <div class="progress-text">Creating atlas...</div>
+        </div>
+
+        <!-- Shown when an atlas built for someone else (step 2, by email) is ready. -->
+        <div id="onboard-done" class="control-panel" style="display:none;">
+            <div class="onboard-step">&#10003; <span id="onboard-done-slug"></span> is ready</div>
+            <p style="margin:0 0 6px; font-size:13px;">Send this link to <strong id="onboard-done-email"></strong>. They sign in with that Google account and land on the atlas&rsquo;s admin console.</p>
+            <div style="display:flex; gap:4px;">
+                <input type="text" id="onboard-done-link" class="input-field" readonly style="flex:1; min-width:0; font-size:12px;">
+                <button type="button" id="onboard-done-copy" class="button">Copy</button>
+            </div>
+            <div id="onboard-done-status" class="onboard-hint"></div>
+            <a id="onboard-done-open" class="button link-button" style="display:block; text-align:center; margin-top:8px;">Open the admin console</a>
         </div>
 
         <div id="onboard-form" class="control-panel onboard" style="display:none;">
@@ -651,9 +672,10 @@
                 headers: { 'Content-Type': 'application/json' },
                 // An uploaded boundary wins: the server derives the bbox from
                 // its envelope, so the two never disagree.
-                body: JSON.stringify(uploadedBoundary
+                body: JSON.stringify(Object.assign(uploadedBoundary
                     ? { name, slug, boundary: uploadedBoundary, starter: starterSelect.value || 'simple' }
-                    : { name, slug, bbox: bbox, starter: starterSelect.value || 'simple' })
+                    : { name, slug, bbox: bbox, starter: starterSelect.value || 'simple' },
+                    window.onboarding ? window.onboarding.extraBody() : {}))
             });
         } catch(e) {
             appendLog('ERROR: ' + e.message);
@@ -743,11 +765,10 @@
                 break;
             }
             if (job.state === 'succeeded') {
-                appendLog('\nRedirecting to your new atlas...');
                 if (window.onboarding) {
-                    // Wait for the form popup, if it's open, to be closed.
-                    window.onboarding.whenFormClosed(() => { window.location.href = window.onboarding.doneUrl(slug); });
+                    window.onboarding.finished(slug);
                 } else {
+                    appendLog('\nRedirecting to your new atlas...');
                     setTimeout(() => { window.location.href = '/' + slug + '/staging/outlets/console/public/'; }, 1500);
                 }
                 break;
@@ -774,7 +795,21 @@
         $('submit-btn').textContent = 'Build my atlas';
 
         window.onboarding = {
-            ready: () => !!(state.invite && state.invite.status === 'open' && state.me && state.formOk),
+            ready: () => !!(state.invite && state.invite.status === 'open' && state.me && state.formOk && adminOk()),
+            // Step 2's "someone else": the admin's Google email goes with the build.
+            extraBody: () => adminChoice() === 'email' ? { admin_email: $('onboard-admin-email').value.trim() } : {},
+            finished: (slug) => {
+                if (adminChoice() === 'email') {
+                    // Someone else's atlas: stay here and hand over the link.
+                    appendLog('\nYour atlas is ready.');
+                    showDone(slug);
+                    if (formOpen()) $('onboard-form-note').textContent = '· The atlas is ready.';
+                    return;
+                }
+                appendLog('\nRedirecting to your new atlas...');
+                // Wait for the form popup, if it's open, to be closed.
+                window.onboarding.whenFormClosed(() => { window.location.href = window.onboarding.doneUrl(slug); });
+            },
             createUrl: () => API + '/onboarding/create/' + encodeURIComponent(token),
             loginUrl: () => loginUrl(),
             // Through the login again: the session's groups predate the new
@@ -785,7 +820,12 @@
             },
             // The build takes a few minutes: open the form (step 4) so it's
             // filled in meanwhile.
-            buildStarted: () => { lockName(true); if (!state.formSent) openForm(); },
+            buildStarted: () => {
+                lockName(true);
+                document.querySelectorAll('input[name="onboard-who"]').forEach(r => { r.disabled = true; });
+                $('onboard-admin-email').readOnly = true;
+                if (!state.formSent) openForm();
+            },
             // Go to the atlas once the form popup is closed (now, if it isn't open).
             whenFormClosed: (go) => {
                 if (!formOpen()) { setTimeout(go, 1500); return; }
@@ -843,9 +883,55 @@
             const el = $('onboard-signed-in');
             el.style.display = 'block';
             el.innerHTML = '<span class="onboard-ok">&#10003;</span> Signed in as <strong></strong>. '
-                + 'You will be this atlas&rsquo;s admin. <a href="' + API + '/auth/logout">Not you?</a>';
-            el.querySelector('strong').textContent = state.me.email || state.me.username;
+                + '<a href="' + API + '/auth/logout">Not you?</a>';
+            const me = state.me.email || state.me.username;
+            el.querySelector('strong').textContent = me;
+            $('onboard-me').textContent = me;
+            $('onboard-who').style.display = 'block';
+            // An SCS admin driving the page is rarely the new atlas's admin.
+            const invited = (state.invite && state.invite.email) || '';
+            const someoneElse = state.me.all_atlases || (invited && invited !== (state.me.email || '').toLowerCase());
+            if (invited) $('onboard-admin-email').value = invited;
+            document.querySelector('input[name="onboard-who"][value="' + (someoneElse ? 'email' : 'me') + '"]').checked = true;
+            whoChanged();
         }
+        function adminChoice() {
+            const r = document.querySelector('input[name="onboard-who"]:checked');
+            return r ? r.value : 'me';
+        }
+        function adminOk() {
+            return adminChoice() === 'me'
+                || /^[^@\s"]+@[^@\s"]+\.[^@\s"]+$/.test($('onboard-admin-email').value.trim());
+        }
+        function whoChanged() {
+            const email = adminChoice() === 'email';
+            $('onboard-admin-email').style.display = email ? 'block' : 'none';
+            $('onboard-admin-hint').style.display = email ? 'block' : 'none';
+            refresh();
+        }
+        document.querySelectorAll('input[name="onboard-who"]').forEach(r => r.addEventListener('change', whoChanged));
+        $('onboard-admin-email').addEventListener('input', refresh);
+
+        function showDone(slug) {
+            // Through the login: a first Google sign-in applies the pending
+            // admin invite, then lands on the console.
+            const path = '/' + slug + '/staging/outlets/console/admin/';
+            const link = window.location.origin + API + '/auth/login?next=' + encodeURIComponent(path);
+            $('onboard-done-slug').textContent = slug;
+            $('onboard-done-email').textContent = $('onboard-admin-email').value.trim();
+            $('onboard-done-link').value = link;
+            $('onboard-done-open').href = path;
+            $('onboard-done').style.display = 'block';
+            try { localStorage.removeItem(STORE); } catch (e) {}
+            $('onboard-done').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        $('onboard-done-copy').addEventListener('click', function() {
+            const input = $('onboard-done-link');
+            const done = () => { $('onboard-done-status').textContent = 'Copied.'; };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(input.value).then(done, () => { input.select(); document.execCommand('copy'); done(); });
+            } else { input.select(); document.execCommand('copy'); done(); }
+        });
 
         // Step 3: the form.
         function formLink(embedded) {

@@ -285,6 +285,17 @@ def grant_admin(slug, username, client=None, pool=None):
                                    GroupName=atlas_users.group_name(slug, 'admin'))
 
 
+def grant_admin_by_email(slug, email, invited_by='', client=None, pool=None):
+    """Make the Google account with ``email`` the new atlas's admin: now, if it
+    has signed in before, else at its first Google sign-in (the People panel's
+    pending invites, ``atlas_users.add_google_user``). Returns that call's
+    ``{'username'}`` or ``{'invited'}``."""
+    import atlas_users
+    client = client or atlas_users.cognito_client()
+    pool = pool or atlas_users.pool_id()
+    return atlas_users.add_google_user(client, pool, slug, 'admin', email, invited_by=invited_by)
+
+
 def mark_used(invite, slug, job_id, username, s3=None, bucket=None):
     invite.update(status=USED, atlas=slug, job_id=job_id, used_by=username,
                   used_at=_stamp(_now()))

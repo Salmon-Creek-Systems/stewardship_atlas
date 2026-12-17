@@ -371,7 +371,7 @@ Plain `/create` is for SCS (scs-admin). A new partner gets an **invite link** in
    It prints `https://fireatlas.org/create?invite=…`. Send that to the partner however suits (email, text); nothing is emailed for you. An invite builds one atlas, then it is used; it expires after 30 days (`--days`). `--list` shows every invite and what it built. An scs-admin can also `POST /api/onboarding/invites` `{partner, email, days}`.
 2. **The partner follows the link.** The create page becomes a four-step wizard:
    1. Name the atlas (the Atlas ID is its address and email).
-   2. Sign in: Google, or make a username and password (one per invite, never an existing username), then sign in with it.
+   2. Sign in: Google, or make a username and password (one per invite, never an existing username), then sign in with it. Then **Who will be this atlas's admin?**: *Me*, or *Someone else, by Google email* (the default for scs-admin, prefilled from the invite's email). Use the second when you're driving the page for a partner on a call: the build makes that Google account the admin, now if it has signed in before, else as a pending People-panel invite applied at its first Google sign-in. The page then ends on a Done panel with a sign-in link to send them, instead of going to the atlas.
    3. Choose a starting layers kit.
    4. Define the area (Draw area, Upload area or Enter area; the Current view panel, bottom left, finds it), and click **Build my atlas**.
    5. Fill in the partner onboarding Google Form while it builds. It opens by itself in a popup, prefilled with the atlas name, link and partner. When the build finishes, the page waits for the popup to be closed before it goes to the new atlas.

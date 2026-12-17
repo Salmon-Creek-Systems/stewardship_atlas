@@ -173,6 +173,9 @@ class CreateAtlasRequest(BaseModel):
     bbox: Optional[BBox] = None          # drawn rectangle, or derived from boundary
     boundary: Optional[Dict[str, Any]] = None   # uploaded GeoJSON (see geojson_import)
     starter: str = "simple"   # starter bundle key (configuration/{starter}_starter.json)
+    # Onboarding only (/onboarding/create): the new atlas's admin by Google email,
+    # when someone else (an SCS admin on a call) is driving the page.
+    admin_email: Optional[str] = None
 
 
 class BoundaryPreviewRequest(BaseModel):
@@ -1326,7 +1329,14 @@ async def onboarding_create(token: str, payload: CreateAtlasRequest, request: Re
     if not claims:
         raise webapp_auth.AuthRequired({'error': 'login_required'})
     username = claims['cognito:username']
+    admin_email = (payload.admin_email or '').strip()
     try:
+        if admin_email:
+            import atlas_users
+            try:
+                admin_email = atlas_users.normalize_email(admin_email)
+            except atlas_users.PeopleError as exc:
+                raise onboarding.OnboardingError(str(exc), 400)
         invite = onboarding.open_invite(token)
         slug = _check_new_slug(payload.slug)
         if not onboarding.form_submitted(onboarding.load_settings(), slug):
@@ -1344,9 +1354,20 @@ async def onboarding_create(token: str, payload: CreateAtlasRequest, request: Re
         invite.update(status=onboarding.OPEN, atlas=None, job_id=None)
         onboarding.save_invite(invite)
         raise
-    onboarding.grant_admin(slug, username)
-    logging.info(f"onboarding: {username} is the first admin of {slug} (invite {token[:6]}…)")
-    return started
+    if admin_email:
+        # Someone else is driving (an SCS admin on a call): the admin is the
+        # Google account typed in step 2, now if it has signed in before, else
+        # at its first Google sign-in (atlas_users' pending invites).
+        admin = onboarding.grant_admin_by_email(slug, admin_email, invited_by=username)
+        invite['admin_email'] = admin_email
+        onboarding.save_invite(invite)
+        logging.info(f"onboarding: {admin_email} ({admin}) is the first admin of {slug}, "
+                     f"set up by {username} (invite {token[:6]}…)")
+    else:
+        onboarding.grant_admin(slug, username)
+        admin = {'username': username}
+        logging.info(f"onboarding: {username} is the first admin of {slug} (invite {token[:6]}…)")
+    return {**started, 'admin': admin}
 
 
 def _check_new_slug(slug: str) -> str:

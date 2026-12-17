@@ -29,7 +29,11 @@ through five numbered steps on the right.
 
 1. **Name your atlas.** Keep the Atlas ID short and simple.
 2. **Sign in** with Google, or make a username and password and then sign in
-   with it. This account becomes your atlas's admin.
+   with it. This account becomes your atlas's admin. If someone from Salmon
+   Creek Systems is setting the atlas up with you on a call, they sign in
+   instead and choose **Someone else, by Google email** with your Gmail
+   address; when the build is done they send you a link, and you sign in with
+   that Google account to reach your atlas's admin console.
 3. **Choose a starting layers kit.**
 4. **Define the area** (draw it, upload it or enter it, as above), then click
    **Build my atlas**. The build takes a few minutes.

@@ -173,9 +173,54 @@ class TestRoutes(Base):
         self.client = TestClient(webapp.app, raise_server_exceptions=False)
         self.webapp = webapp
 
-    def create(self, token, slug='ridgefsc'):
+    def create(self, token, slug='ridgefsc', **extra):
         return self.client.post(f'/onboarding/create/{token}', json={
-            'name': 'Ridge FSC', 'slug': slug, 'starter': 'simple', 'bbox': self.BBOX})
+            'name': 'Ridge FSC', 'slug': slug, 'starter': 'simple', 'bbox': self.BBOX, **extra})
+
+    SCS = {'cognito:username': 'google_999', 'email': 'scot@example.org', 'exp': 9e9,
+           'cognito:groups': ['scs-admin']}
+
+    def test_someone_else_with_a_google_account_is_made_admin_now(self):
+        inv = self.invite()
+        self.claims = self.SCS   # an SCS admin driving the page on a call
+        r = self.create(inv['token'], admin_email=' Pat@Example.org ')
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()['admin'], {'username': 'google_111'})
+        self.assertIn('google_111', self.c.groups['ridgefsc-admin'])
+        self.assertNotIn('google_999', self.c.groups['ridgefsc-admin'])
+        stored = onboarding.get_invite(inv['token'])
+        self.assertEqual((stored['status'], stored['admin_email'], stored['used_by']),
+                         ('used', 'pat@example.org', 'google_999'))
+
+    def test_someone_else_without_an_account_gets_a_pending_admin_invite(self):
+        import atlas_users
+        inv = self.invite()
+        self.claims = self.SCS
+        r = self.create(inv['token'], admin_email='new@example.org')
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()['admin'], {'invited': 'new@example.org'})
+        self.assertEqual(self.c.groups['ridgefsc-admin'], set())
+        self.assertEqual(atlas_users.read_invites()['new@example.org']['ridgefsc']['role'], 'admin')
+        # Their first Google sign-in applies it.
+        self.c.add_user('google_555', email='new@example.org', status='EXTERNAL_PROVIDER')
+        joined = atlas_users.apply_invites({'cognito:username': 'google_555', 'email': 'new@example.org',
+                                            'identities': [{'providerName': 'Google'}]}, client=self.c)
+        self.assertEqual(joined, ['ridgefsc'])
+        self.assertIn('google_555', self.c.groups['ridgefsc-admin'])
+
+    def test_a_bad_admin_email_builds_nothing(self):
+        inv = self.invite()
+        self.claims = self.SCS
+        r = self.create(inv['token'], admin_email='not-an-email')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.sqs.sent, [])
+        self.assertEqual(onboarding.get_invite(inv['token'])['status'], onboarding.OPEN)
+
+    def test_someone_else_still_needs_the_driver_logged_in(self):
+        inv = self.invite()
+        r = self.create(inv['token'], admin_email='pat@example.org')
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(self.sqs.sent, [])
 
     def test_route_roles(self):
         paths = {getattr(r, 'path', None) for r in self.webapp.app.routes}
