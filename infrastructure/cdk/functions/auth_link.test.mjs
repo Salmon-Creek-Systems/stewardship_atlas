@@ -23,3 +23,25 @@ test('no API here (the box, a file): no link', () => {
         assert.equal(authLink(status, '/'), null);
     }
 });
+
+test("the /api/me check skips the page's fetch wrapper, so a logged-out visitor isn't sent to log in", async () => {
+    let onReady;
+    const calls = [];
+    const link = { hidden: true };
+    const window = {
+        location: { pathname: '/kennedy/current/outlets/console/public/', search: '' },
+        fetch: async (url) => { calls.push(url); return { status: 401 }; },
+    };
+    const document = {
+        addEventListener: (_event, fn) => { onReady = fn; },
+        querySelectorAll: () => [link],
+    };
+    new Function('window', 'document', 'fetch', SOURCE)(window, document, (...a) => window.fetch(...a));
+    // console_new.html replaces window.fetch after this script loads.
+    window.fetch = async () => { throw new Error('went through the wrapper'); };
+    onReady();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls, ['/api/me']);
+    assert.equal(link.textContent, 'Log in');
+    assert.equal(link.hidden, false);
+});
