@@ -362,13 +362,13 @@ A new atlas can be created entirely through the web interface — no server acce
 
 Plain `/create` is for SCS (scs-admin). A new partner gets an **invite link** instead, and sets up their own atlas with it (`python/onboarding.py`, `python/webapp_onboarding.py`).
 
-1. **Make an invite** (an scs-admin, with the `atlas` profile):
+1. **Make an invite.** On the superadmin page (`/superadmin`), click **Generate Atlas Creation Link**, say who it's for, and copy the link. Or, with the `atlas` profile:
 
    ```bash
    .venv/bin/python3 scripts/make_invite.py --env prod "Ridge Fire Safe Council" --email pat@example.org
    ```
 
-   It prints `https://fireatlas.org/create?invite=…`. Send that to the partner. An invite builds one atlas, then it is used; it expires after 30 days (`--days`). `--list` shows every invite and what it built. An scs-admin can also `POST /api/onboarding/invites` `{partner, email, days}`.
+   It prints `https://fireatlas.org/create?invite=…`. Send that to the partner however suits (email, text); nothing is emailed for you. An invite builds one atlas, then it is used; it expires after 30 days (`--days`). `--list` shows every invite and what it built. An scs-admin can also `POST /api/onboarding/invites` `{partner, email, days}`.
 2. **The partner follows the link.** The create page becomes a four-step wizard:
    1. Name the atlas (the Atlas ID is its address and email).
    2. Sign in: Google, or make a username and password (one per invite, never an existing username), then sign in with it.

@@ -114,6 +114,11 @@ class TestSuperadminRoutes(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn('/api/superadmin/atlases', r.text)
         self.assertEqual(r.headers['cache-control'], 'no-store')
+        # Generate Atlas Creation Link posts to the scs-admin invite route.
+        self.assertIn('Generate Atlas Creation Link', r.text)
+        self.assertIn("'/api/onboarding/invites'", r.text)
+        paths = {getattr(rt, 'path', None) for rt in self.webapp.app.routes}
+        self.assertIn('/onboarding/invites', paths)
 
     def test_no_trailing_slash_route(self):
         paths = {getattr(r, 'path', None) for r in self.webapp.app.routes}

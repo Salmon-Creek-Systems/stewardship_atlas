@@ -20,6 +20,8 @@
         }
         .sa-status { font-size: 13px; color: var(--text-muted); padding: 12px 0; }
         .sa-status.error { color: #b91c1c; }
+        .invite-link { display: flex; gap: 6px; margin-top: 4px; }
+        .invite-link .field-input { font-family: var(--mono); font-size: 12px; }
         @media (max-width: 640px) {
             .layout { flex-direction: column; }
             .sidebar { width: 100%; position: static; max-height: none;
@@ -48,6 +50,7 @@
             </button>
             <ul class="sb-list">
                 <li><a href="/create">Create Atlas</a></li>
+                <li><a href="#" id="invite-open">Generate Atlas Creation Link</a></li>
             </ul>
         </div>
 
@@ -69,7 +72,119 @@
     </main>
 </div>
 
+<!-- Atlas creation link (onboarding.py): POST /api/onboarding/invites, scs-admin only. -->
+<div id="invite-modal" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-labelledby="iv-title">
+    <div class="modal-head">
+      <h3 id="iv-title" class="modal-title">Generate Atlas Creation Link</h3>
+      <a href="/local/documents/help/create_atlas.html" target="_blank" class="help-icon" title="Help">?</a>
+    </div>
+
+    <form id="iv-form">
+      <label class="field-label" for="iv-partner">Who it's for</label>
+      <input id="iv-partner" class="field-input" type="text" required autocomplete="off"
+             placeholder="e.g. Ridge Fire Safe Council">
+      <div class="field-hint">Shown as "Welcome, …" and filled in as the organization on the intake form.</div>
+
+      <label class="field-label" for="iv-days">Expires after (days)</label>
+      <input id="iv-days" class="field-input" type="number" min="1" max="365" value="30" style="width:90px;">
+
+      <div id="iv-status" class="modal-status"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-sm" data-close>Cancel</button>
+        <button type="submit" class="btn btn-sm btn-primary" id="iv-submit">Generate link</button>
+      </div>
+    </form>
+
+    <div id="iv-result" hidden>
+      <p style="margin:8px 0 0;">Link for <strong id="iv-for"></strong>. It builds one atlas and expires <span id="iv-expires"></span>.</p>
+      <div class="invite-link">
+        <input id="iv-link" class="field-input" type="text" readonly>
+        <button type="button" class="btn btn-sm" id="iv-copy">Copy</button>
+      </div>
+      <div id="iv-status2" class="modal-status"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-sm" id="iv-another">Make another</button>
+        <button type="button" class="btn btn-sm" data-close>Done</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
+// ── Atlas creation link ──────────────────────────────────
+(function() {
+    var modal = document.getElementById('invite-modal');
+    var form = document.getElementById('iv-form');
+    var result = document.getElementById('iv-result');
+    var status = document.getElementById('iv-status');
+    function $(id) { return document.getElementById(id); }
+
+    function reset() {
+        form.reset();
+        $('iv-days').value = 30;
+        status.textContent = ''; status.className = 'modal-status';
+        $('iv-status2').textContent = '';
+        form.hidden = false; result.hidden = true;
+        $('iv-submit').disabled = false;
+    }
+    function open(e) {
+        if (e) e.preventDefault();
+        reset();
+        modal.hidden = false;
+        $('iv-partner').focus();
+    }
+    function close() { modal.hidden = true; }
+
+    $('invite-open').addEventListener('click', open);
+    modal.querySelectorAll('[data-close]').forEach(function(b) { b.addEventListener('click', close); });
+    modal.addEventListener('click', function(e) { if (e.target === modal) close(); });
+    document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && !modal.hidden) close(); });
+    $('iv-another').addEventListener('click', function() { reset(); $('iv-partner').focus(); });
+
+    form.addEventListener('submit', function(e) {
+        e.preventDefault();
+        var partner = $('iv-partner').value.trim();
+        var days = parseInt($('iv-days').value, 10) || 30;
+        $('iv-submit').disabled = true;
+        status.textContent = 'Generating…'; status.className = 'modal-status';
+        fetch('/api/onboarding/invites', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ partner: partner, days: days })
+        }).then(function(r) {
+            return r.json().catch(function() { return {}; }).then(function(body) {
+                if (!r.ok) throw new Error(body.detail || body.error || ('HTTP ' + r.status));
+                return body;
+            });
+        }).then(function(inv) {
+            var link = window.location.origin + inv.link;
+            var expires = formatDate(inv.expires_at);
+            $('iv-for').textContent = inv.partner;
+            $('iv-expires').textContent = expires;
+            $('iv-link').value = link;
+            form.hidden = true; result.hidden = false;
+            $('iv-link').select();
+        }).catch(function(err) {
+            status.textContent = 'Could not make the link: ' + err.message;
+            status.className = 'modal-status is-error';
+            $('iv-submit').disabled = false;
+        });
+    });
+
+    $('iv-copy').addEventListener('click', function() {
+        var input = $('iv-link');
+        var done = function() { $('iv-status2').textContent = 'Copied.'; };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(input.value).then(done, function() {
+                input.select(); document.execCommand('copy'); done();
+            });
+        } else {
+            input.select(); document.execCommand('copy'); done();
+        }
+    });
+})();
+
 // ── Sidebar collapse (as in console_new.html) ────────────
 document.querySelectorAll('.sb-toggle').forEach(function(toggle) {
     toggle.addEventListener('click', function() {
