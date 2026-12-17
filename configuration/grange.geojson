@@ -138,28 +138,77 @@
                                 [
                                     "match",
                                     [
-                                        "get",
-                                        "class"
+                                        "coalesce",
+                                        [
+                                            "get",
+                                            "class"
+                                        ],
+                                        "residential"
                                     ],
                                     [
-                                        "primary",
                                         "motorway",
-                                        "trunk"
+                                        "trunk",
+                                        "primary"
                                     ],
                                     1,
                                     0
                                 ],
-                                11,
+                                10,
                                 [
                                     "match",
                                     [
-                                        "get",
-                                        "class"
+                                        "coalesce",
+                                        [
+                                            "get",
+                                            "class"
+                                        ],
+                                        "residential"
                                     ],
                                     [
-                                        "primary",
                                         "motorway",
                                         "trunk",
+                                        "primary",
+                                        "secondary"
+                                    ],
+                                    1,
+                                    0
+                                ],
+                                12,
+                                [
+                                    "match",
+                                    [
+                                        "coalesce",
+                                        [
+                                            "get",
+                                            "class"
+                                        ],
+                                        "residential"
+                                    ],
+                                    [
+                                        "motorway",
+                                        "trunk",
+                                        "primary",
+                                        "secondary",
+                                        "tertiary"
+                                    ],
+                                    1,
+                                    0
+                                ],
+                                13,
+                                [
+                                    "match",
+                                    [
+                                        "coalesce",
+                                        [
+                                            "get",
+                                            "class"
+                                        ],
+                                        "residential"
+                                    ],
+                                    [
+                                        "motorway",
+                                        "trunk",
+                                        "primary",
                                         "secondary",
                                         "tertiary",
                                         "unclassified",
@@ -168,11 +217,43 @@
                                     1,
                                     0
                                 ],
-                                16,
+                                15,
                                 1
+                            ],
+                            "line-width": [
+                                "interpolate",
+                                [
+                                    "linear"
+                                ],
+                                [
+                                    "zoom"
+                                ],
+                                8,
+                                [
+                                    "*",
+                                    [
+                                        "get",
+                                        "vector_width"
+                                    ],
+                                    0.25
+                                ],
+                                12,
+                                [
+                                    "*",
+                                    [
+                                        "get",
+                                        "vector_width"
+                                    ],
+                                    0.5
+                                ],
+                                16,
+                                [
+                                    "get",
+                                    "vector_width"
+                                ]
                             ]
                         },
-                        "label_minzoom": 12,
+                        "label_minzoom": 13,
                         "access": [
                             "public"
                         ]
@@ -250,10 +331,59 @@
                                     [
                                         ">=",
                                         [
-                                            "get",
-                                            "visibilityfilter"
+                                            "to-number",
+                                            [
+                                                "coalesce",
+                                                [
+                                                    "get",
+                                                    "visibilityfilter"
+                                                ],
+                                                100000
+                                            ]
                                         ],
-                                        100000
+                                        5000000
+                                    ],
+                                    1,
+                                    0
+                                ],
+                                10,
+                                [
+                                    "case",
+                                    [
+                                        ">=",
+                                        [
+                                            "to-number",
+                                            [
+                                                "coalesce",
+                                                [
+                                                    "get",
+                                                    "visibilityfilter"
+                                                ],
+                                                100000
+                                            ]
+                                        ],
+                                        1000000
+                                    ],
+                                    1,
+                                    0
+                                ],
+                                12,
+                                [
+                                    "case",
+                                    [
+                                        ">=",
+                                        [
+                                            "to-number",
+                                            [
+                                                "coalesce",
+                                                [
+                                                    "get",
+                                                    "visibilityfilter"
+                                                ],
+                                                100000
+                                            ]
+                                        ],
+                                        250000
                                     ],
                                     1,
                                     0
@@ -264,8 +394,36 @@
                                     [
                                         ">=",
                                         [
-                                            "get",
-                                            "visibilityfilter"
+                                            "to-number",
+                                            [
+                                                "coalesce",
+                                                [
+                                                    "get",
+                                                    "visibilityfilter"
+                                                ],
+                                                100000
+                                            ]
+                                        ],
+                                        100000
+                                    ],
+                                    1,
+                                    0
+                                ],
+                                14,
+                                [
+                                    "case",
+                                    [
+                                        ">=",
+                                        [
+                                            "to-number",
+                                            [
+                                                "coalesce",
+                                                [
+                                                    "get",
+                                                    "visibilityfilter"
+                                                ],
+                                                100000
+                                            ]
                                         ],
                                         24000
                                     ],
@@ -276,7 +434,7 @@
                                 1
                             ]
                         },
-                        "label_minzoom": 12,
+                        "label_minzoom": 13,
                         "access": [
                             "public"
                         ]
@@ -594,6 +752,29 @@
                             "type": "inlet",
                             "config_def": "overture_roads",
                             "name": "public_roads"
+                        },
+                        "alterations": {
+                            "canonicalize": [
+                                {
+                                    "to": "name",
+                                    "from": [
+                                        "primary_name",
+                                        "FULLRDNAME"
+                                    ],
+                                    "remove_prefix": []
+                                }
+                            ],
+                            "vector_width": {
+                                "attribute": "class",
+                                "map": {
+                                    "motorway": 11,
+                                    "trunk": 11,
+                                    "primary": 11,
+                                    "secondary": 9,
+                                    "tertiary": 7
+                                },
+                                "default": 4
+                            }
                         }
                     },
                     "public_creeks": {
