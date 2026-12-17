@@ -76,8 +76,9 @@ def load_settings(config_dir=None):
     """``configuration/onboarding.json``.
 
     ``form_url``          the form's ``…/viewform`` link
-    ``prefill``           {"atlas_id": "entry.N", "atlas_name": "entry.N", "email": "entry.N"};
-                          a missing or null entry is just not prefilled
+    ``prefill``           {"atlas_id", "atlas_name", "atlas_link", "organization",
+                          "email": "entry.N"}; a missing or null entry is just
+                          not prefilled
     ``response_sheet_id`` the form's response spreadsheet (shared with the
                           gspread service account)
     ``atlas_id_column``   that sheet's header for the atlas-ID question
@@ -95,14 +96,19 @@ def load_settings(config_dir=None):
     return settings
 
 
-def form_link(settings, slug='', name='', email='', embedded=True):
-    """The form's URL, prefilled with what the page already knows."""
+def form_link(settings, slug='', name='', email='', link='', organization='', embedded=True):
+    """The form's URL, prefilled with what the page already knows.
+
+    The create page builds the same link in JavaScript (formLink in
+    templates/create_atlas.html); this one is for tests and scripts.
+    """
     from urllib.parse import urlencode
     params = {}
     if embedded:
         params['embedded'] = 'true'
     params['usp'] = 'pp_url'
-    for field, value in (('atlas_id', slug), ('atlas_name', name), ('email', email)):
+    for field, value in (('atlas_id', slug), ('atlas_name', name), ('email', email),
+                         ('atlas_link', link), ('organization', organization)):
         entry = (settings.get('prefill') or {}).get(field)
         if entry and value:
             params[entry] = value

@@ -120,11 +120,16 @@ class TestForm(unittest.TestCase):
         self.assertIn('entry.333=p%40x.org', link)
         self.assertIn('embedded=true', link)
         self.assertNotIn('Ridge&', link)
+        link = onboarding.form_link({**SETTINGS, 'prefill': {'atlas_link': 'entry.9', 'organization': 'entry.8'}},
+                                    slug='x', link='https://fireatlas.org/x/', organization='Ridge FSC')
+        self.assertIn('entry.9=https%3A%2F%2Ffireatlas.org%2Fx%2F', link)
+        self.assertIn('entry.8=Ridge+FSC', link)
 
     def test_the_checked_in_settings_load(self):
         settings = onboarding.load_settings(CONFIG_DIR)
         self.assertTrue(settings['form_url'].endswith('/viewform'))
-        self.assertEqual(set(settings['prefill']), {'atlas_id', 'atlas_name', 'email'})
+        self.assertLessEqual({'atlas_id', 'atlas_name', 'email'}, set(settings['prefill']))
+        self.assertTrue(settings['prefill']['atlas_id'].startswith('entry.'))
         self.assertTrue(settings['require_form'])
 
 

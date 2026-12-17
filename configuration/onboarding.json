@@ -1,12 +1,14 @@
 {
-  "_comment": "Partner onboarding (python/onboarding.py). prefill: the form's entry.N ids, from the form's 'Get pre-filled link'. response_sheet_id: the form's response spreadsheet, shared (viewer) with the gspread service account. atlas_id_column: that sheet's header for the Atlas ID question.",
-  "form_url": "https://docs.google.com/forms/d/e/1FAIpQLSeNzgr17iD21y2AmNzwiX7S18tkeprr7LSlKQAE8E8xWU-tuw/viewform",
+  "_comment": "Partner onboarding (python/onboarding.py). prefill: the form's entry.N ids (the second number in each question of the form page's FB_PUBLIC_LOAD_DATA_). response_sheet_id: the form's response spreadsheet, shared (Viewer) with the gspread service account. atlas_id_column: that sheet's header for the question prefilled with the Atlas ID, exactly as the question is titled.",
+  "form_url": "https://docs.google.com/forms/d/e/1FAIpQLSdb_JUVkHv2yuBPX6aCqcSFrPYTUa3ZAvK5frtzylI_ySgrAA/viewform",
   "prefill": {
-    "atlas_id": null,
+    "atlas_id": "entry.1634456636",
+    "atlas_link": "entry.257413899",
+    "organization": "entry.1790258444",
     "atlas_name": null,
     "email": null
   },
   "response_sheet_id": null,
-  "atlas_id_column": "Atlas ID",
+  "atlas_id_column": "Proposed Fire Atlas Name.  Name for subunit within North Mendo fire atlas",
   "require_form": true
 }

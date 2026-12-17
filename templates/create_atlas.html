@@ -656,7 +656,9 @@
             if (embedded) params.set('embedded', 'true');
             params.set('usp', 'pp_url');
             const values = { atlas_id: slugEl.value, atlas_name: nameEl.value.trim(),
-                             email: (state.me && state.me.email) || state.invite.email || '' };
+                             email: (state.me && state.me.email) || state.invite.email || '',
+                             atlas_link: window.location.origin + '/' + slugEl.value + '/',
+                             organization: state.invite.partner };
             Object.keys(values).forEach(k => { if (f.prefill[k] && values[k]) params.set(f.prefill[k], values[k]); });
             return f.form_url + '?' + params.toString();
         }

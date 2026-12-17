@@ -379,8 +379,9 @@ Plain `/create` is for SCS (scs-admin). A new partner gets an **invite link** in
 **Form setup** (`configuration/onboarding.json`, in the API image, so a change needs a deploy):
 
 - `form_url`: the form's `…/viewform` link.
-- `prefill`: the `entry.N` ids for `atlas_id`, `atlas_name` and `email`, taken from the form's ⋮ → *Get pre-filled link*. A null entry isn't prefilled.
-- The form needs a short-answer **Atlas ID** question (`atlas_id_column` is its header in the response sheet).
+- `prefill`: the `entry.N` ids for `atlas_id`, `atlas_name`, `atlas_link`, `organization` and `email`. No edit access is needed: they are the second number of each question in the form page's `FB_PUBLIC_LOAD_DATA_` (view source). A null entry isn't prefilled.
+- `atlas_id_column`: the response-sheet header of the short-answer question prefilled with the Atlas ID, which is that question's title exactly. Today that's the intake form's "Proposed Fire Atlas Name" question; it also prefills "Fire Atlas Link" and "Organization represented".
+- The intake form records the respondent's email itself (Google's verified email), so `email` stays null.
 - `response_sheet_id`: the form's linked response spreadsheet, shared as Viewer with the gspread service account (the `scs-scvfd` project's).
 - `require_form: false` skips the response check; for testing only.
 
