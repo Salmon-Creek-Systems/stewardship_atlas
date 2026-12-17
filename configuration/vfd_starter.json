@@ -97,7 +97,7 @@
     "landfire_evc": { "type": "inlet", "out_layer": "landfire_evc", "config_def": "landfire_evc" },
     "landfire_evt": { "type": "inlet", "out_layer": "landfire_evt", "config_def": "landfire_evt" },
     "webmap": {
-      "type": "outlet", "name": "webmap", "config_def": "webmap",
+      "type": "outlet", "name": "webmap", "config_def": "webmap", "show_user_location": true,
       "in_layers": ["regions", "roads", "creeks", "landmarks", "buildings", "hydrants", "watertanks", "hazards", "landfire_evc", "landfire_evt"],
       "hidden_layers": ["landfire_evc", "landfire_evt"],
       "access": ["public", "internal", "admin"]

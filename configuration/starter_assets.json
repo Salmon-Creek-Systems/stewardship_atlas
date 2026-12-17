@@ -87,7 +87,7 @@
         "type": "outlet",
         "name": "webmap",
         "in_layers": ["regions", "roads", "creeks", "landmarks", "landfire_evc", "landfire_evt", "roads_index", "creeks_index", "burns_index", "processing_sites_index", "burns", "processing_sites"],
-        "config_def": "webmap",
+        "config_def": "webmap", "show_user_location": true,
         "access": ["public", "internal", "admin"]
     },
     "webedit": {

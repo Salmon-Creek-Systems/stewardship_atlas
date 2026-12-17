@@ -98,7 +98,7 @@
       "access": ["public", "internal", "admin"]
     },
     "webmap": {
-      "type": "outlet", "name": "webmap", "config_def": "webmap",
+      "type": "outlet", "name": "webmap", "config_def": "webmap", "show_user_location": true,
       "in_layers": ["regions", "roads", "creeks", "landmarks", "inaturalist", "landfire_evc", "landfire_evt", "canopy_density", "ladder_fuel_density", "roads_index", "creeks_index"],
       "access": ["public", "internal", "admin"]
     },

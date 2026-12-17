@@ -50,7 +50,7 @@
     "public_landmarks": { "type": "inlet", "out_layer": "landmarks", "config_def": "osm_poi" },
     "inat_obs": { "type": "inlet", "out_layer": "inaturalist", "config_def": "inaturalist", "time_range": null },
     "webmap": {
-      "type": "outlet", "name": "webmap", "config_def": "webmap",
+      "type": "outlet", "name": "webmap", "config_def": "webmap", "show_user_location": true,
       "in_layers": ["regions", "roads", "creeks", "landmarks", "photos", "inaturalist"],
       "access": ["public", "internal", "admin"]
     },

@@ -78,7 +78,7 @@
       "access": ["public", "internal", "admin"]
     },
     "webmap": {
-      "type": "outlet", "name": "webmap", "config_def": "webmap",
+      "type": "outlet", "name": "webmap", "config_def": "webmap", "show_user_location": true,
       "in_layers": ["roads", "creeks", "landmarks", "roads_index", "landfire_evc", "landfire_evt"],
       "hidden_layers": ["landfire_evc", "landfire_evt"],
       "access": ["public", "internal", "admin"]

@@ -15,11 +15,13 @@ scvfd, kennedy or gilhamhike. It expects one `roads` layer fed by `public_roads`
 (Overture) and one `creeks` layer (NHD), not split layers like south_fork_eel's.
 
 --secondary-is-major shows secondary roads from zoom 8, for an atlas with no
-highway. Only the changed objects are rewritten, so the rest keeps its formatting.
+highway. Any webmap without show_user_location gets it (the push check needs it;
+/create atlases made before 2026-12-17 lack it). Only the changed objects are rewritten, so the rest keeps its formatting.
 """
 import argparse
 import copy
 import json
+from pathlib import Path
 
 # A hand-drawn line has no class or visibilityfilter: treat it as mid-level.
 ROAD_CLASS = ["coalesce", ["get", "class"], "residential"]
@@ -89,9 +91,38 @@ def apply(text, secondary_is_major=False):
         new['label_minzoom'] = 13       # labels don't follow the bands
         text = splice(text, layers[name], new)
     inlet = props['assets']['public_roads']
-    alterations = copy.deepcopy(inlet.get('alterations') or inlet['config']['alterations'])
+    alterations = copy.deepcopy(inlet.get('alterations')
+                                or (inlet.get('config') or {}).get('alterations')
+                                or shared_alterations(inlet['config_def']))
     alterations['vector_width'] = WIDTHS
-    return splice(text, inlet, {**inlet, 'alterations': alterations})
+    text = splice(text, inlet, {**inlet, 'alterations': alterations})
+    return add_show_user_location(text)
+
+
+def shared_alterations(config_def):
+    """The shared template's alterations, for an inlet with none of its own
+    (every /create starter). An atlas's `alterations` replaces the template's
+    whole block, so starting from {} would drop its canonicalize and filters."""
+    path = Path(__file__).resolve().parents[2] / 'configuration' / 'shared_inlets_config.json'
+    shared = json.loads(path.read_text())
+    template = shared.get(config_def) or shared.get('inlets', {}).get(config_def)
+    if not template or 'alterations' not in template:
+        raise SystemExit(f"public_roads has no alterations, and neither has the shared '{config_def}'")
+    return template['alterations']
+
+
+def add_show_user_location(text):
+    """Turn on show_user_location on every webmap that lacks it.
+
+    `atlas_config.py push` refuses a config whose webmap lacks it
+    (config_checks), and atlases made by /create before 2026-12-17 have
+    none, because no starter set it.
+    """
+    for name, asset in json.loads(text)['features'][0]['properties']['assets'].items():
+        if asset.get('config_def') == 'webmap' and not asset.get('show_user_location'):
+            text = splice(text, asset, {**asset, 'show_user_location': True})
+            print(f'  {name}: show_user_location turned on')
+    return text
 
 
 if __name__ == '__main__':
