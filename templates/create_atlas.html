@@ -22,6 +22,12 @@
         .onboard-modal-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px;
                              padding: 6px 10px; border-bottom: 1px solid #ddd; font-size: 14px; flex-wrap: wrap; }
         #onboard-form-frame { flex: 1; border: 0; width: 100%; }
+        #onboard-form-note { font-size: 13px; color: #2a6; font-weight: 600; }
+        .subpanel { border: 1px solid #ddd; border-radius: 4px; padding: 6px 8px 8px; margin-top: 8px; background: rgba(255,255,255,0.6); }
+        .subpanel-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #555; margin-bottom: 6px; }
+        .subpanel-label { display: block; font-size: 12px; margin: 6px 0 2px; }
+        .subpanel-label:first-of-type { margin-top: 0; }
+        .subpanel-hint { font-size: 11px; color: #666; margin-top: 3px; }
         /* Until /api/me says who you are, only the title and the login check show. */
         #controls.auth-pending > .control-panel:not(.title-panel):not(#auth-panel) { display: none; }
         #auth-panel { font-size: 13px; }
@@ -62,7 +68,7 @@
         <!-- Partner onboarding (/create?invite=…): hidden on plain /create. -->
         <div id="onboard-welcome" class="control-panel onboard" style="display:none;">
             <strong id="onboard-partner"></strong>
-            <p style="margin:4px 0 0 0; font-size:13px;">Four steps, top to bottom: name your atlas, sign in, fill in the onboarding form, then draw your area and build.</p>
+            <p style="margin:4px 0 0 0; font-size:13px;">Four steps, top to bottom: name your atlas, sign in, pick starter layers and your area and build, then fill in the onboarding form while it builds.</p>
             <div id="onboard-invite-error" class="onboard-error" style="display:none;"></div>
         </div>
         <div class="control-panel" id="auth-panel">Checking your login&hellip;</div>
@@ -93,58 +99,52 @@
             </div>
         </div>
 
-        <div id="onboard-form" class="control-panel onboard" style="display:none;">
-            <div class="onboard-step">3. Onboarding form</div>
-            <p style="margin:0 0 6px 0; font-size:13px;">Tell us about your organization. The form opens with your atlas name and link filled in; keep the link as it is.</p>
-            <button id="onboard-open-form" class="button" style="width:100%;" disabled>Open the form</button>
-            <div id="onboard-form-status" style="font-size:13px; margin-top:6px;"></div>
-        </div>
-
-        <div class="onboard onboard-step-panel control-panel" style="display:none;">
-            <div class="onboard-step">4. Your area and starter</div>
-            <p style="margin:0; font-size:13px;">Pick a starter, find your area on the map and draw it (or upload a boundary), then build.</p>
-        </div>
-
-        <div class="control-panel">
-            <label>Starter:</label>
+        <!-- Step 3 (on an invite): starter layers, the area, and the build, in one panel. -->
+        <div class="control-panel" id="area-panel">
+            <div class="onboard onboard-step" style="display:none;">3. Starter layers and area</div>
+            <label>Starter layers:</label>
             <!-- The picker (starter-modal) sets this hidden select and fires
                  'change', so everything that reads starterSelect.value is unchanged. -->
             <select id="starter-select" class="input-field" hidden></select>
-            <button type="button" id="starter-button" class="input-field">Loading starters&hellip;</button>
+            <button type="button" id="starter-button" class="input-field">Loading starter layers&hellip;</button>
             <div id="starter-description" style="font-size:12px; color:#666; margin-top:4px;"></div>
-        </div>
 
-        <div class="control-panel">
-            <label for="location-input">Go to:
-                <a href="/local/documents/help/go_to_location.html" target="_blank" title="Help: going to a location" style="font-size:12px;">?</a>
-            </label>
-            <div style="display:flex; gap:4px;">
-                <input type="text" id="location-input" class="input-field" style="flex:1; min-width:0;"
-                       placeholder="40.24, -123.96 · Google Maps link">
-                <button id="go-location-btn" class="button">Go</button>
+            <div class="subpanel">
+                <div class="subpanel-title">Current view</div>
+                <label for="location-input" class="subpanel-label">Go to:
+                    <a href="/local/documents/help/go_to_location.html" target="_blank" title="Help: going to a location" style="font-size:12px;">?</a>
+                </label>
+                <div style="display:flex; gap:4px;">
+                    <input type="text" id="location-input" class="input-field" style="flex:1; min-width:0;"
+                           placeholder="40.24, -123.96 · Google Maps link">
+                    <button id="go-location-btn" class="button">Go</button>
+                </div>
+                <label for="basemap-select" class="subpanel-label">Basemap:</label>
+                <select id="basemap-select" class="input-field">
+                    <option value="terrain" selected>OpenMapTiles Terrain</option>
+                    <option value="satellite">Satellite (ESRI)</option>
+                    <option value="usgs">USGS Topo</option>
+                    <option value="shaded-relief">USGS Shaded Relief</option>
+                </select>
             </div>
-        </div>
 
-        <div class="control-panel view-panel">
-            <label>Basemap:</label>
-            <select id="basemap-select" class="input-field">
-                <option value="terrain" selected>OpenMapTiles Terrain</option>
-                <option value="satellite">Satellite (ESRI)</option>
-                <option value="usgs">USGS Topo</option>
-                <option value="shaded-relief">USGS Shaded Relief</option>
-            </select>
-        </div>
+            <div class="subpanel">
+                <div class="subpanel-title">Draw area</div>
+                <div style="display:flex; gap:6px;">
+                    <button id="draw-btn" class="button" style="flex:1;">Draw Area</button>
+                    <button id="clear-btn" class="button" style="flex:1;" disabled>Clear</button>
+                </div>
+            </div>
 
-        <div class="control-panel">
-            <p style="margin:0 0 6px 0; font-size:13px;">Draw a rectangle, enter coordinates, or upload a GeoJSON to define the atlas area, then submit.</p>
-            <button id="draw-btn" class="button" style="width:100%; margin-bottom:6px;">Draw Area</button>
-            <button id="clear-btn" class="button" style="width:100%; margin-bottom:6px;" disabled>Clear</button>
-            <div style="margin-bottom:6px;">
-                <label for="boundary-file" style="font-size:12px; display:block; margin-bottom:2px;">Or upload a GeoJSON</label>
-                <input type="file" id="boundary-file" accept=".geojson,.json,application/geo+json,application/json" class="input-field" style="width:100%; font-size:12px;">
+            <div class="subpanel">
+                <div class="subpanel-title">Upload area</div>
+                <input type="file" id="boundary-file" accept=".geojson,.json,application/geo+json,application/json" class="input-field" style="width:100%; font-size:12px;" aria-label="Upload a GeoJSON boundary">
+                <div class="subpanel-hint">A GeoJSON boundary: a parcel, preserve or watershed outline.</div>
                 <div id="boundary-summary" style="font-size:12px; margin-top:4px;"></div>
             </div>
-            <div style="margin-bottom:6px;">
+
+            <div class="subpanel">
+                <div class="subpanel-title">Enter area</div>
                 <div style="text-align:center; margin-bottom:2px;">
                     <input type="number" id="bbox-north" step="any" placeholder="N" style="width:72px; text-align:center;" class="input-field">
                 </div>
@@ -157,7 +157,8 @@
                     <input type="number" id="bbox-south" step="any" placeholder="S" style="width:72px; text-align:center;" class="input-field">
                 </div>
             </div>
-            <button id="submit-btn" class="button" style="width:100%; background:#2a6;" disabled>Create Atlas</button>
+
+            <button id="submit-btn" class="button" style="width:100%; background:#2a6; margin-top:8px;" disabled>Create Atlas</button>
         </div>
 
         <div id="progress-panel" class="control-panel" style="display:none;">
@@ -169,6 +170,13 @@
             <div class="progress-fill"></div>
             <div class="progress-text">Creating atlas...</div>
         </div>
+
+        <div id="onboard-form" class="control-panel onboard" style="display:none;">
+            <div class="onboard-step">4. Onboarding form</div>
+            <p style="margin:0 0 6px 0; font-size:13px;">Tell us about your organization while your atlas builds. The form opens with your atlas name and link filled in; keep the link as it is.</p>
+            <button id="onboard-open-form" class="button" style="width:100%;" disabled>Open the form</button>
+            <div id="onboard-form-status" style="font-size:13px; margin-top:6px;"></div>
+        </div>
     </div>
 
     <div id="map"></div>
@@ -176,7 +184,7 @@
     <div id="onboard-form-modal" style="display:none;">
         <div class="onboard-modal-box">
             <div class="onboard-modal-bar">
-                <span>Partner onboarding form</span>
+                <span>Partner onboarding form <span id="onboard-form-note"></span></span>
                 <span>
                     <a id="onboard-form-newtab" target="_blank" rel="noopener" style="font-size:12px; margin-right:10px;">open in a new tab</a>
                     <button id="onboard-form-done" class="button">I've submitted it</button>
@@ -189,7 +197,7 @@
 
     <div id="starter-modal" role="dialog" aria-modal="true" aria-labelledby="starter-modal-title">
         <div class="starter-dialog">
-            <h3><span id="starter-modal-title">Choose a starter</span>
+            <h3><span id="starter-modal-title">Choose starter layers</span>
                 <button type="button" class="starter-close" aria-label="Close">&times;</button></h3>
             <div id="starter-options"></div>
         </div>
@@ -288,7 +296,7 @@
     function updateStarterDescription() {
         const s = starters.find(s => s.key === starterSelect.value);
         starterDesc.textContent = s ? s.description : '';
-        starterButton.textContent = (s ? s.label : 'Choose a starter') + ' \u25BE';
+        starterButton.textContent = (s ? s.label : 'Choose starter layers') + ' \u25BE';
     }
     starterSelect.addEventListener('change', updateStarterDescription);
 
@@ -354,8 +362,8 @@
             updateStarterDescription();
         })
         .catch(e => {
-            starterButton.textContent = 'No starters';
-            starterDesc.textContent = 'Could not load starters: ' + e.message;
+            starterButton.textContent = 'No starter layers';
+            starterDesc.textContent = 'Could not load starter layers: ' + e.message;
         });
 
     document.getElementById('basemap-select').addEventListener('change', function() {
@@ -557,7 +565,7 @@
         if (data.extent_only) lines.push(data.extent_only + ' define the extent only');
         Object.keys(data.unknown).sort().forEach(function(name) {
             lines.push('<span style="color:#c60;">' + data.unknown[name] +
-                       ' name layer &ldquo;' + name + '&rdquo;, which this starter does not have</span>');
+                       ' name layer &ldquo;' + name + '&rdquo;, which these starter layers do not have</span>');
         });
         boundarySummary.innerHTML = lines.join('<br>');
         showBoundaryOnMap(gj, b);
@@ -662,6 +670,7 @@
         }
 
         const started = await resp.json();
+        if (window.onboarding) window.onboarding.buildStarted();
         pollStatus(slug, started.job_id, started.expected_steps);
     });
 
@@ -715,10 +724,12 @@
             }
             if (job.state === 'succeeded') {
                 appendLog('\nRedirecting to your new atlas...');
-                setTimeout(() => {
-                    window.location.href = window.onboarding ? window.onboarding.doneUrl(slug)
-                        : '/' + slug + '/staging/outlets/console/public/';
-                }, 1500);
+                if (window.onboarding) {
+                    // Wait for the form popup, if it's open, to be closed.
+                    window.onboarding.whenFormClosed(() => { window.location.href = window.onboarding.doneUrl(slug); });
+                } else {
+                    setTimeout(() => { window.location.href = '/' + slug + '/staging/outlets/console/public/'; }, 1500);
+                }
                 break;
             }
         }
@@ -734,7 +745,8 @@
         const STORE = 'onboard:' + token;
         const $ = (id) => document.getElementById(id);
         const nameEl = $('atlas-name'), slugEl = $('atlas-slug');
-        const state = { invite: null, me: null, formOk: false, formRequired: true };
+        // formOk: the build may go (form received, or not checked). formSent: they've sent it.
+        const state = { invite: null, me: null, formOk: false, formSent: false, formRequired: true };
 
         document.querySelectorAll('.onboard').forEach(el => { el.style.display = ''; });
         document.querySelector('.title-panel h4').textContent = 'Set up your atlas';
@@ -750,7 +762,17 @@
                 try { localStorage.removeItem(STORE); } catch (e) {}
                 return API + '/auth/login?next=' + encodeURIComponent('/' + slug + '/staging/outlets/console/admin/');
             },
+            // The build takes a few minutes: open the form (step 4) so it's
+            // filled in meanwhile.
+            buildStarted: () => { lockName(true); if (!state.formSent) openForm(); },
+            // Go to the atlas once the form popup is closed (now, if it isn't open).
+            whenFormClosed: (go) => {
+                if (!formOpen()) { setTimeout(go, 1500); return; }
+                pendingGo = go;
+                $('onboard-form-note').textContent = '· Your atlas is ready. Close this when you’re done to go to it.';
+            },
         };
+        let pendingGo = null;
 
         function save() {
             try { localStorage.setItem(STORE, JSON.stringify({ name: nameEl.value, slug: slugEl.value })); } catch (e) {}
@@ -842,6 +864,7 @@
                 if (!r.ok) { status.innerHTML = '<span class="onboard-error"></span>'; status.firstChild.textContent = body.detail || r.statusText; return; }
                 state.formOk = !!body.submitted;
                 if (state.formOk) {
+                    state.formSent = true;
                     status.innerHTML = '<span class="onboard-ok">&#10003;</span> Received for <strong></strong>.';
                     status.querySelector('strong').textContent = slugEl.value;
                     lockName(true);
@@ -854,14 +877,27 @@
             }
             refresh();
         }
-        $('onboard-open-form').addEventListener('click', function() {
+        function formOpen() { return $('onboard-form-modal').style.display !== 'none'; }
+        function openForm() {
             save();
-            $('onboard-form-frame').src = formLink(true);
+            // Reopening keeps what's typed in it, unless the name changed.
+            const link = formLink(true);
+            if ($('onboard-form-frame').dataset.link !== link) {
+                $('onboard-form-frame').src = link;
+                $('onboard-form-frame').dataset.link = link;
+            }
             $('onboard-form-newtab').href = formLink(false);
             $('onboard-form-modal').style.display = 'flex';
-        });
-        $('onboard-form-close').addEventListener('click', () => { $('onboard-form-modal').style.display = 'none'; checkForm(true); });
-        $('onboard-form-done').addEventListener('click', () => { $('onboard-form-modal').style.display = 'none'; checkForm(false); });
+        }
+        function closeForm(submitted) {
+            $('onboard-form-modal').style.display = 'none';
+            if (submitted) state.formSent = true;
+            checkForm(!submitted);
+            if (pendingGo) { const go = pendingGo; pendingGo = null; setTimeout(go, 300); }
+        }
+        $('onboard-open-form').addEventListener('click', openForm);
+        $('onboard-form-close').addEventListener('click', () => closeForm(false));
+        $('onboard-form-done').addEventListener('click', () => closeForm(true));
         window.addEventListener('focus', () => { if (state.invite && !state.formOk) checkForm(true); });
 
         async function start() {

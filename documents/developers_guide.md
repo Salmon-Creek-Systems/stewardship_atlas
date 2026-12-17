@@ -372,9 +372,9 @@ Plain `/create` is for SCS (scs-admin). A new partner gets an **invite link** in
 2. **The partner follows the link.** The create page becomes a four-step wizard:
    1. Name the atlas (the Atlas ID is its address and email).
    2. Sign in: Google, or make a username and password (one per invite, never an existing username), then sign in with it.
-   3. Fill in the partner onboarding Google Form, shown in the page and prefilled with the atlas name and link. The page checks the form's response sheet for a row whose link names that Atlas ID, and then locks the name.
-   4. Draw the area, pick a starter, and click **Build my atlas**.
-3. **The build** (`POST /api/onboarding/create/{token}`) needs the login, an open invite and the form row. It queues the ordinary `create_atlas` job, creates the atlas's Cognito groups and puts the partner in `{slug}-admin`, then marks the invite used. The partner lands on the admin console and can add their own people from the People panel.
+   3. Pick starter layers and the area (one panel: Current view, Draw area, Upload area, Enter area), and click **Build my atlas**.
+   4. Fill in the partner onboarding Google Form while it builds. It opens by itself in a popup, prefilled with the atlas name, link and partner. When the build finishes, the page waits for the popup to be closed before it goes to the new atlas.
+3. **The build** (`POST /api/onboarding/create/{token}`) needs the login and an open invite, and the form row only if `require_form` is on. That check comes before the build, so turning it on means the partner fills in the form (step 4) before clicking Build. It queues the ordinary `create_atlas` job, creates the atlas's Cognito groups and puts the partner in `{slug}-admin`, then marks the invite used. The partner lands on the admin console and can add their own people from the People panel.
 
 **Form setup** (`configuration/onboarding.json`, in the API image, so a change needs a deploy):
 
