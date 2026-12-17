@@ -718,11 +718,7 @@
             "type": "outlet",
             "name": "3dview",
             "config_def": "3dview",
-            "access": [
-              "public",
-              "internal",
-              "admin"
-            ],
+            "access": ["internal"],
             "in_layers": [
               "regions",
               "sites",
@@ -959,11 +955,7 @@
               "roads_tertiary",
               "private_notes"
             ],
-            "access": [
-              "public",
-              "internal",
-              "admin"
-            ],
+            "access": ["internal"],
             "feature_scale": 0.5,
             "blend_percent": 50,
             "regions": [

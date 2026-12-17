@@ -132,10 +132,8 @@ def _config(assets, versioned=None, cloud=None, raw=False):
     if versioned is not None:
         dataswale['versioned_outlets'] = versioned
     config = {'name': 'testatlas', 'assets': assets, 'dataswale': dataswale}
-    # `cloud.outlets` is mandatory, so tests aimed at the *other* filters get a
-    # permissive allowlist by default. Tests about the allowlist itself pass
-    # `cloud` explicitly, and TestMandatoryAllowlist omits it on purpose.
-    config['cloud'] = cloud if cloud is not None else {'outlets': sorted(assets)}
+    if cloud is not None:
+        config['cloud'] = cloud
     return config
 
 
@@ -174,98 +172,48 @@ class TestPublishableOutlets(unittest.TestCase):
         self.assertEqual(atlas_store.publishable_outlets(config), ['runbook', 'webmap'])
 
 
-class TestOutletAllowlist(unittest.TestCase):
-    """cloud.outlets is the safe way to cut an atlas over.
+class TestOutletAccessDecides(unittest.TestCase):
+    """`access` alone decides what is published; the per-atlas `cloud.outlets`
+    allowlist is gone (2026-12-16)."""
 
-    The public-by-default access field is the hazard: kennedy's `sqldb` outlet
-    has no access level, so it reads as public, but atlas.db contains every
-    layer including ones only an admin webmap references.
-    """
-
-    def test_allowlist_restricts(self):
-        config = _config({
-            'webmap': {'type': 'outlet'},
-            'sqldb':  {'type': 'outlet'},
-            'stac':   {'type': 'outlet'},
-        }, cloud={'outlets': ['webmap']})
+    def test_an_outlet_that_declares_no_access_is_not_published(self):
+        # sqldb's atlas.db holds every layer, admin-only ones included (#175, #177).
+        config = _config({'webmap': {'type': 'outlet', 'access': ['public']},
+                          'sqldb': {'type': 'outlet'}}, raw=True)
         self.assertEqual(atlas_store.publishable_outlets(config), ['webmap'])
 
-    def test_allowlist_cannot_promote_a_protected_outlet(self):
-        # A typo in the allowlist must not push an admin outlet public.
-        config = _config({
-            'webmap':  {'type': 'outlet'},
-            'webedit': {'type': 'outlet', 'access': ['admin']},
-        }, cloud={'outlets': ['webmap', 'webedit']})
-        self.assertEqual(atlas_store.publishable_outlets(config), ['webmap'])
-
-    def test_allowlist_cannot_promote_a_non_outlet(self):
-        config = _config({
-            'roads': {'type': 'inlet'},
-        }, cloud={'outlets': ['roads']})
-        self.assertEqual(atlas_store.publishable_outlets(config), [])
-
-    def test_allowlisted_but_untiered_outlet_is_refused(self):
-        # It used to pass the tier check by atlas.py's fail-open default (#175).
-        config = _config({'webmap': {'type': 'outlet'}}, cloud={'outlets': ['webmap']}, raw=True)
-        with self.assertLogs('atlas_store', level='ERROR') as captured:
-            names = atlas_store.publishable_outlets(config)
-        self.assertEqual(names, [])
-        self.assertIn('declares no access', ''.join(captured.output))
-        self.assertEqual(atlas_store.outlets_missing_access(config), ['webmap'])
+    def test_a_leftover_allowlist_is_ignored(self):
+        config = _config({'webmap': {'type': 'outlet'}, 'console': {'type': 'outlet'},
+                          'webedit': {'type': 'outlet', 'access': ['admin']}},
+                         cloud={'outlets': ['webmap', 'webedit']})
+        self.assertEqual(atlas_store.publishable_outlets(config), ['console', 'webmap'])
 
     def test_access_from_the_shared_template_counts(self):
         # A config_def's keys are merged under asset['config'] (#53).
         config = _config({'console': {'type': 'outlet',
-                                      'config': {'access': ['public', 'internal', 'admin']}}},
-                         cloud={'outlets': ['console']}, raw=True)
+                                      'config': {'access': ['public', 'internal', 'admin']}},
+                          'gazetteer': {'type': 'outlet', 'config': {'access': ['admin']}}},
+                         raw=True)
         self.assertEqual(atlas_store.publishable_outlets(config), ['console'])
-        self.assertEqual(atlas_store.outlets_missing_access(config), [])
-
-    def test_template_admin_access_is_not_promoted(self):
-        config = _config({'gazetteer': {'type': 'outlet', 'config': {'access': ['admin']}}},
-                         cloud={'outlets': ['gazetteer']}, raw=True)
-        self.assertEqual(atlas_store.publishable_outlets(config), [])
-
-    def test_explicit_public_is_not_warned(self):
-        config = _config({'webmap': {'type': 'outlet', 'access': ['public']}},
-                         cloud={'outlets': ['webmap']})
-        with self.assertLogs('atlas_store', level='WARNING') as captured:
-            logging.getLogger('atlas_store').warning('sentinel')
-            names = atlas_store.publishable_outlets(config)
-        self.assertEqual(names, ['webmap'])
-        self.assertEqual(len(captured.output), 1)  # only the sentinel
 
 
-class TestMandatoryAllowlist(unittest.TestCase):
-    """No `cloud.outlets` means no outlets published, not "publish the defaults".
+class TestPdfOutletsWithPrivateLayers(unittest.TestCase):
+    def _found(self, access, data_type='geopdf', in_layers=('roads', 'notes', 'undeclared')):
+        config = _config({'runbook': {'type': 'outlet', 'access': access,
+                                      'in_layers': list(in_layers),
+                                      'config': {'data_type': data_type}}})
+        config['dataswale']['layers'] = [{'name': 'roads', 'access': ['public']},
+                                         {'name': 'notes', 'access': ['admin']},
+                                         {'name': 'undeclared'}]
+        return atlas_store.pdf_outlets_with_private_layers(config)
 
-    While `cloud.enabled` existed, an un-migrated atlas was protected by being
-    switched off. S3 is now unconditional, so the allowlist is the only thing
-    between `access`-defaults-to-public and a world-readable bucket. This is
-    the failure that put 17 protected layers on CloudFront (#177); it is not
-    being left to a default a second time.
-    """
+    def test_a_public_pdf_drawing_an_admin_layer_is_reported(self):
+        self.assertEqual(self._found(['public']), {'runbook': ['notes']})
 
-    def test_no_allowlist_publishes_nothing(self):
-        config = {'name': 'unmigrated',
-                  'assets': {'webmap': {'type': 'outlet', 'access': ['public']},
-                             'sqldb': {'type': 'outlet'}},
-                  'dataswale': {'layers': []}}
-        with self.assertLogs('atlas_store', level='WARNING') as captured:
-            self.assertEqual(atlas_store.publishable_outlets(config), [])
-        self.assertIn('no `cloud.outlets` allowlist', ''.join(captured.output))
-
-    def test_empty_allowlist_publishes_nothing_without_warning(self):
-        # An explicit [] is a decision, not an omission.
-        config = _config({'webmap': {'type': 'outlet', 'access': ['public']}},
-                         cloud={'outlets': []})
-        self.assertEqual(atlas_store.publishable_outlets(config), [])
-
-    def test_a_cloud_block_without_outlets_is_still_an_omission(self):
-        config = _config({'webmap': {'type': 'outlet', 'access': ['public']}},
-                         cloud={'private_bucket': 'p'})
-        with self.assertLogs('atlas_store', level='WARNING'):
-            self.assertEqual(atlas_store.publishable_outlets(config), [])
+    def test_nothing_to_report(self):
+        self.assertEqual(self._found(['internal']), {})                      # not public
+        self.assertEqual(self._found(['public'], data_type=None), {})        # not a PDF
+        self.assertEqual(self._found(['public'], in_layers=['roads']), {})   # only public layers
 
 
 class TestKeys(unittest.TestCase):
@@ -425,9 +373,9 @@ class TestPlanPublish(unittest.TestCase):
         self.assertEqual(keys, ['testatlas/current/outlets/runbook/index.html'])
 
 
-class TestPublishWithNothingAllowlisted(unittest.TestCase):
-    def test_no_allowlist_still_reaches_no_network(self):
-        # An atlas with no `cloud.outlets` produces an empty plan, so publish
+class TestPublishWithNoPublicOutlets(unittest.TestCase):
+    def test_reaches_no_network(self):
+        # An atlas with no public outlets produces an empty plan, so publish
         # returns before importing boto3 or needing credentials. That is what
         # keeps this callable in publish_new_version for every atlas now that
         # there is no `enabled` flag to switch it off.
@@ -657,7 +605,6 @@ class TestCurrentLayerMirror(unittest.TestCase):
                 {'name': 'unused', 'access': ['public']},
                 {'name': 'empty', 'access': ['public']},
             ]},
-            'cloud': {'outlets': ['webmap', 'gazetteer', 'private_webmap', 'runbook']},
         }
         config.update(overrides)
         return config
@@ -669,7 +616,7 @@ class TestCurrentLayerMirror(unittest.TestCase):
     def test_union_across_published_outlets(self):
         names = atlas_store.outlet_layer_names(self._config())
         # private_webmap is not publishable (admin), so `secret` is not in the
-        # union at all — the allowlist and the tier filter agree.
+        # union at all.
         self.assertEqual(names, ['basemap', 'empty', 'hydrants', 'roads'])
 
     def test_mirrors_referenced_public_layers(self):

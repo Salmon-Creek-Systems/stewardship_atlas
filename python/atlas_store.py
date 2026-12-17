@@ -131,17 +131,28 @@ def asset_access(asset: dict):
     return (asset.get('config') or {}).get('access')
 
 
-def outlets_missing_access(config: dict) -> list:
-    """Allowlisted outlets that declare no access tier anywhere (#175).
+def pdf_outlets_with_private_layers(config: dict) -> dict:
+    """``{outlet: [layers]}`` for public PDF outlets that list a non-public layer.
 
-    Such an outlet used to pass the public check by the fail-open default.
-    It is now refused, and publish checks this list before writing anything.
+    Web pages load layers from the public mirror, which checks each layer's own
+    access (`plan_current_layers`). A PDF has its layers drawn into the file, so
+    nothing downstream can hold a private one back. Publish warns about these;
+    enforcing it for every outlet is #228.
     """
     assets = config.get('assets') or {}
-    allowlist = (config.get('cloud') or {}).get('outlets') or []
-    return sorted(name for name in allowlist
-                  if (assets.get(name) or {}).get('type') == 'outlet'
-                  and asset_access(assets[name]) is None)
+    access = {l.get('name'): l.get('access')
+              for l in (config.get('dataswale') or {}).get('layers') or []}
+    found = {}
+    for name in publishable_outlets(config):
+        asset = assets[name]
+        template = asset.get('config') or {}
+        if template.get('data_type') != 'geopdf':
+            continue
+        private = [l for l in asset.get('in_layers') or template.get('in_layers') or []
+                   if access.get(l) and not is_public(access[l])]
+        if private:
+            found[name] = private
+    return found
 
 
 # Bucket and distribution names describe the deployed substrate, not any one
@@ -163,14 +174,7 @@ def cloud_settings(config: dict) -> dict:
     so every publish writes there and an atlas cannot opt out of its own
     storage backend.
 
-    What *is* still per-atlas is `cloud.outlets` — the explicit allowlist of
-    outlet directories that may be served publicly. That is the surviving
-    guardrail, and it is deliberately the fail-closed one: `access` defaults to
-    public in `atlas.py`, so an atlas with no allowlist would otherwise publish
-    whatever happens to read as public, `sqldb` and its every-layer `atlas.db`
-    included. Replacing a boolean gate with an explicit allowlist means one
-    mechanism instead of two, and the one that survives is the one that fails
-    safe.
+    What gets published is not a storage setting: see `publishable_outlets`.
     """
     cloud = config.get('cloud') or {}
     bucket = (cloud.get('outlets_bucket')
@@ -189,7 +193,6 @@ def cloud_settings(config: dict) -> dict:
                             or os.environ.get('ATLAS_PUBLIC_BASE_URL')
                             or DEFAULT_PUBLIC_BASE_URL).rstrip('/'),
         'invalidate': cloud.get('invalidate', True),
-        'outlets': cloud.get('outlets'),
     }
 
 
@@ -199,55 +202,29 @@ def publishable_outlets(config: dict) -> list:
     Filters, all reading existing config rather than anything new:
 
     1. ``type == 'outlet'`` — inlets and eddies produce layers, not served dirs.
-    2. Public tier — the Phase 2 scope decision. Protected outlets keep being
-       served from the box until the API moves in Phase 4.
-    3. ``cloud.outlets`` — a **required** explicit allowlist. An atlas without
-       one publishes no outlets at all.
-    4. ``dataswale.versioned_outlets`` when set — already the publish snapshot
+    2. A declared ``access`` that includes ``public``. An outlet that declares
+       none is not published (#175): that is what keeps out ``sqldb``, whose
+       ``atlas.db`` holds every layer.
+    3. ``dataswale.versioned_outlets`` when set — already the publish snapshot
        filter (issue #131, C9). An outlet excluded from the snapshot has no
        directory in the version to upload.
 
-    **Why the allowlist is required.** ``access`` is optional and absent means
-    public (``atlas.py`` does ``.get('access', ['public'])``). That default
-    predates anything actually being world-readable and it sweeps in outlets
-    that should not be: ``sqldb`` builds an ``atlas.db`` containing *every*
-    layer, admin-only ones included. While `cloud.enabled` existed, an
-    un-migrated atlas was protected by being switched off; now that S3 is
-    unconditional, the allowlist is the only thing standing between a
-    fail-open default and a public bucket. So it is mandatory rather than
-    advisory — this is the same failure that put 17 protected layers on
-    CloudFront (#177), and it is not being left to a default a second time.
+    There used to be a fourth, a per-atlas ``cloud.outlets`` allowlist. It
+    dated from when a missing ``access`` meant public; once that failed closed
+    it only repeated the declaration, and an atlas without one silently
+    published nothing. Removed 2026-12-16; the key is ignored if present.
 
     Returns names sorted for stable, diffable logs.
     """
     assets = config.get('assets') or {}
     versioned = set((config.get('dataswale') or {}).get('versioned_outlets') or [])
-    allowlist = (config.get('cloud') or {}).get('outlets')
-
-    if allowlist is None:
-        logger.warning(
-            f"atlas_store: atlas '{config.get('name')}' has no `cloud.outlets` "
-            f"allowlist — publishing no outlets. Add the list of outlet names "
-            f"that may be served publicly to its config.")
-        return []
 
     names = []
     for name, asset in assets.items():
         if asset.get('type') != 'outlet':
             continue
-        if name not in allowlist:
-            continue
         access = asset_access(asset)
-        if access is None:
-            # Fail closed (#175): no declared tier is not a public tier.
-            logger.error(
-                f"atlas_store: outlet '{name}' is allowlisted but declares no "
-                f"access, so it is not published. Set `access` on the asset or "
-                f"its shared template (#175).")
-            continue
-        # Checked even when an allowlist names it — a typo must never be able
-        # to push an admin outlet into a public bucket.
-        if not is_public(access):
+        if access is None or not is_public(access):
             continue
         if versioned and name not in versioned:
             continue
@@ -286,7 +263,7 @@ RESERVED_ATLAS_SEGMENTS = frozenset({
 # First path segments of the site that are not atlases, so no atlas may take
 # the name. Mirrors RESERVED in infrastructure/cdk/functions/viewer_request.js.
 RESERVED_SITE_SEGMENTS = frozenset({
-    'local', 'api', 'usage', 'templates', 'create', 'create_atlas',
+    'local', 'api', 'usage', 'superadmin', 'templates', 'create', 'create_atlas',
     'identify_as_scs', 'biochar_atlas_poc', 'shared', 'catalog'})
 
 
@@ -439,7 +416,7 @@ def outlet_layer_names(config: dict, outlet_names=None) -> list:
     """Union of `in_layers` across the outlets that are actually published.
 
     This is the set of layers a public reader can reach, and it is derived from
-    the same allowlist that decides which outlet directories ship — so a layer
+    the same filter that decides which outlet directories ship — so a layer
     becomes publicly readable only because a published outlet references it,
     never because it happens to sit in the layer tree.
     """
@@ -768,7 +745,7 @@ def plan_mirror_from_archive(config: dict, items: list, client=None,
     Into ``{atlas}/current/`` by default; ``prefix`` names another target (a
     version's own ``{atlas}/{version}/``, see `serve_version_copy`).
 
-    Rebuilds exactly what a publish's mirror holds — the allowlisted public
+    Rebuilds exactly what a publish's mirror holds — the published
     outlets and the public layers they reference — but from objects already in
     S3 rather than from a local tree. That is what makes a rollback cheap and
     what makes it possible at all now that the box keeps no version directories.
@@ -871,7 +848,7 @@ def serve_version_copy(config: dict, version: str, items: list, client=None) -> 
     """Serve a version at its own ``{atlas}/{version}/``, beside ``current/``.
 
     What ``current/`` holds for this version, built the same way (the same
-    outlet allowlist, role-variant pruning and public-layers-only rule) but
+    outlet filter, role-variant pruning and public-layers-only rule) but
     never pruned afterwards and never invalidated: nothing else is ever written
     under a version's prefix, so a page or a printed link into it stays put.
     Server-side copies only. Versions published before this existed have no
@@ -881,7 +858,7 @@ def serve_version_copy(config: dict, version: str, items: list, client=None) -> 
     prefix = version_prefix(atlas_name, version)
     plan = plan_mirror_from_archive(config, items, client=client, prefix=prefix)
     if not plan:
-        # An atlas with no public outlets (cloud.outlets: []) still publishes;
+        # An atlas with no public outlets still publishes;
         # its version just has nothing to serve. Rollback, by contrast, refuses
         # an empty version, because it would take the site down.
         logger.info(f"atlas_store: {atlas_name} version {version} has nothing "
@@ -1119,8 +1096,8 @@ def plan_layer_uploads(config: dict, version_path, version: str,
 def archivable_outlets(config: dict) -> list:
     """Outlet assets whose built directory belongs in the version archive.
 
-    Deliberately wider than `publishable_outlets`: no tier filter and no
-    `cloud.outlets` allowlist, because nothing here is world-readable. The one
+    Deliberately wider than `publishable_outlets`: no tier filter,
+    because nothing here is world-readable. The one
     filter kept is `dataswale.versioned_outlets` — the existing, explicit
     statement of what a version snapshot contains (#131, C9).
     """

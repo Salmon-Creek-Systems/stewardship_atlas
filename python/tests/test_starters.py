@@ -1,14 +1,10 @@
 """
 Test the starter bundles — the templates every /create atlas is born from.
 
-The invariant that matters: a starter may only be allowed to publish once its
-public layers say so explicitly. `atlas.py` reads a missing `access` as public,
-so an undeclared layer in a published outlet is fail-open; and a layer declared
-non-public but referenced by a public outlet routes to the private bucket,
-leaving a dead layer on the public map (the shape of kennedy's lidar_basemap).
-
-Adding a `cloud` block to a starter is therefore gated by this test: give one an
-allowlist without declaring its layers and the suite fails.
+Publishing follows each outlet's `access`, so a starter's public outlets go out
+on the first publish of every atlas made from it. Their layers must say they are
+public: one declared non-public but referenced by a public map routes to the
+private bucket, leaving a dead layer on the page (kennedy's lidar_basemap).
 
 Pure JSON — no markdown, no boto3, no atlas imports. Runs anywhere.
 """
@@ -39,54 +35,36 @@ def layer_access(starter, name):
 
 
 def outlet_access(asset):
-    """Declared access for one outlet, or None — which atlas.py reads as public."""
-    return asset.get('access')
+    """Declared access for one outlet, from itself or its shared template."""
+    return asset.get('access') or SHARED_OUTLETS.get(asset.get('config_def'), {}).get('access')
 
 
-def allowlist(starter):
-    return (starter.get('properties', {}).get('cloud') or {}).get('outlets') or []
+def public_outlets(starter):
+    return [n for n, a in starter['assets'].items()
+            if a.get('type') == 'outlet' and 'public' in (outlet_access(a) or [])]
 
 
 class TestEveryStarter(unittest.TestCase):
-    def test_allowlisted_names_are_real_outlets(self):
+    def test_the_basics_publish(self):
         for path in STARTERS:
-            starter = load(path)
-            outlets = {n for n, a in starter['assets'].items() if a.get('type') == 'outlet'}
-            for name in allowlist(starter):
-                with self.subTest(starter=os.path.basename(path), outlet=name):
-                    self.assertIn(name, outlets)
+            with self.subTest(starter=os.path.basename(path)):
+                self.assertLessEqual({'webmap', 'console', '3dview'},
+                                     set(public_outlets(load(path))))
 
-    def test_allowlisted_outlets_declare_their_access(self):
+    def test_public_outlets_only_carry_declared_public_layers(self):
         for path in STARTERS:
             starter = load(path)
-            for name in allowlist(starter):
-                with self.subTest(starter=os.path.basename(path), outlet=name):
-                    self.assertIsNotNone(outlet_access(starter['assets'][name]),
-                                         f"{name} publishes but declares no access")
-
-    def test_published_public_maps_only_carry_declared_public_layers(self):
-        """The gate. A layer on a published public map must say it is public."""
-        for path in STARTERS:
-            starter = load(path)
-            for name in allowlist(starter):
-                asset = starter['assets'][name]
-                if 'public' not in (outlet_access(asset) or ['public']):
-                    continue
-                for layer in asset.get('in_layers') or []:
+            for name in public_outlets(starter):
+                for layer in starter['assets'][name].get('in_layers') or []:
                     with self.subTest(starter=os.path.basename(path),
                                       outlet=name, layer=layer):
-                        access = layer_access(starter, layer)
-                        self.assertIsNotNone(
-                            access, f"{layer} is undeclared and would publish as public")
-                        self.assertIn(
-                            'public', access,
-                            f"{layer} is {access} but sits on the public {name}")
+                        self.assertIn('public', layer_access(starter, layer) or [])
 
-    def test_pdf_outlets_are_never_allowlisted(self):
+    def test_pdf_outlets_are_never_public(self):
         """GeoPDF outlets are large, QGIS-only, and admin-tier output."""
         for path in STARTERS:
             starter = load(path)
-            for name in allowlist(starter):
+            for name in public_outlets(starter):
                 shared = SHARED_OUTLETS.get(starter['assets'][name].get('config_def'), {})
                 with self.subTest(starter=os.path.basename(path), outlet=name):
                     self.assertNotEqual(shared.get('data_type'), 'geopdf')

@@ -99,7 +99,7 @@ class Rehearsal:
                            'in_layers': ['roads'],
                            'config': {'fetch_type': 'webmap'}},
             },
-            'cloud': {'outlets': ['webmap'],
+            'cloud': {
                       'outlets_bucket': self.outlets_bucket,
                       'private_bucket': self.bucket,
                       'public_base_url': self.cdn,

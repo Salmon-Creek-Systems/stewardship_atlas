@@ -73,13 +73,11 @@ def publish_new_version(config, version=None, *, client=None, source=None):
         version = datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
 
     # Before anything is written: a version name that would land on another
-    # prefix ({atlas}/current/, layers/, ...), and an allowlisted outlet with
-    # no declared access, which would silently drop out of the public copy (#175).
+    # prefix ({atlas}/current/, layers/, ...).
     atlas_store.version_prefix(config['name'], version)
-    undeclared = atlas_store.outlets_missing_access(config)
-    if undeclared:
-        raise ValueError(f"publish refused for {config['name']}: allowlisted outlet(s) "
-                         f"{undeclared} declare no access (#175)")
+    for outlet, layers in atlas_store.pdf_outlets_with_private_layers(config).items():
+        logger.warning(f"publish {config['name']}: public PDF outlet '{outlet}' "
+                       f"draws non-public layer(s) {layers} (#228)")
 
     client = client or atlas_store._s3()
     catalog_bucket = atlas_store.catalog_bucket(config)

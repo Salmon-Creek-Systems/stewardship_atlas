@@ -64,7 +64,7 @@
         "data_type": "geojson",
         "feature_type": "point",
         "add_labels": true,
-        "template": "node[\"natural\"]({south},{west},{north},{east});out geom",
+        "template": "node[\"natural\"]({south},{west},{north},{east})",
         "fetch_type": "fetch_osm"
     },
 

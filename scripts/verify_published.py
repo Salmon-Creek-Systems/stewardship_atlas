@@ -10,7 +10,7 @@ production in the dimension that mattered — one version, relative URLs where
 a wrong directory and a right one are the same empty string, one code path
 filtered but not its twin. This checks the things a fixture cannot:
 
-1. every allowlisted outlet's entry point returns 200;
+1. every published outlet's entry point returns 200;
 2. no protected role variant (admin/internal/technical) is readable;
 3. **every layer URL the published webmap actually emits resolves** — the
    join, not the two halves separately. A URL can be individually plausible
@@ -32,6 +32,8 @@ from urllib.request import urlopen, Request
 from urllib.error import HTTPError, URLError
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / 'python'))
+import config_checks  # noqa: E402
 
 RED, GREEN, YELLOW, BOLD, OFF = '\033[31m', '\033[32m', '\033[33m', '\033[1m', '\033[0m'
 
@@ -81,6 +83,20 @@ def load_config(atlas):
     path = REPO / 'configuration' / f'{atlas}.geojson'
     doc = json.loads(path.read_text())
     return doc['features'][0]['properties'] if 'features' in doc else doc
+
+
+def public_outlets(props):
+    """Outlets the source config declares public — what publish copies out
+    (atlas_store.publishable_outlets, read from the source, not the built config)."""
+    shared = config_checks.load_shared(REPO / 'configuration')['outlets']
+    names = []
+    for name, asset in (props.get('assets') or {}).items():
+        template = shared.get(asset.get('config_def')) or {}
+        if (asset.get('type') or template.get('asset_type')) != 'outlet':
+            continue
+        if 'public' in (config_checks.outlet_access(asset, shared) or []):
+            names.append(name)
+    return sorted(names)
 
 
 def _js_const(html, name):
@@ -145,9 +161,9 @@ def main():
     cdn = os.environ.get('ATLAS_CDN_URL', 'https://next.fireatlas.org').rstrip('/')
 
     props = load_config(atlas)
-    allowlist = (props.get('cloud') or {}).get('outlets')
-    if allowlist is None:
-        print(f"{RED}{atlas} has no cloud.outlets allowlist — it publishes nothing{OFF}")
+    published = public_outlets(props)
+    if not published:
+        print(f"{RED}{atlas} has no public outlets — it publishes nothing{OFF}")
         return 1
 
     root = f"{cdn}/{atlas}/current"
@@ -155,7 +171,7 @@ def main():
     print(f"{BOLD}verifying {atlas} at {cdn}{OFF}")
 
     # 1. public entry points
-    for outlet in allowlist:
+    for outlet in published:
         # html and console emit all four role variants as subdirectories and
         # have no root index, so the public entry point is public/.
         entry = f"{outlet}/public" if outlet in ('html', 'console') else outlet
@@ -166,7 +182,7 @@ def main():
 
     # 2. role variants must never be public
     for outlet in ('html', 'console'):
-        if outlet not in allowlist:
+        if outlet not in published:
             continue
         for variant in ('admin', 'internal', 'technical'):
             code = status(f"{root}/outlets/{outlet}/{variant}/")
@@ -175,7 +191,7 @@ def main():
                 ok = False
 
     # 3. the join: every layer URL the webmap emits
-    if 'webmap' in allowlist:
+    if 'webmap' in published:
         base = f"{root}/outlets/webmap/"
         urls = layer_urls_from(fetch(base), base)
         if urls is None:

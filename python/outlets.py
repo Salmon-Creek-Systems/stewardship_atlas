@@ -2488,8 +2488,8 @@ def make_swale_html(config, outlet_config, store_materialized=True, template_nam
 
     # Console help lists, grouped by section: the internal console shows the
     # user-facing pages, the admin console the user and admin ones.
-    user_cases = help_docs.use_case_groups(help_pages, ('user',))
-    admin_cases = help_docs.use_case_groups(help_pages, ('user', 'admin'))
+    user_cases = help_docs.use_case_groups(help_pages, ('user',), atlas=config['name'])
+    admin_cases = help_docs.use_case_groups(help_pages, ('user', 'admin'), atlas=config['name'])
 
     # Generate technical view — log panel is populated live via /log endpoint on page load
     technical_html = make_console_html(

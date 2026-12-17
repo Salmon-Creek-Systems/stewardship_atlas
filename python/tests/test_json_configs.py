@@ -81,6 +81,16 @@ class TestJsonConfigs(unittest.TestCase):
     def test_shared_inlets_config(self):
         self._load(CONFIG_DIR / 'shared_inlets_config.json')
 
+    def test_osm_templates_have_no_out_statement(self):
+        """The overpass library appends its own `out`; a second one in the
+        template returns every feature twice."""
+        with open(CONFIG_DIR / 'shared_inlets_config.json') as f:
+            inlets = json.load(f)
+        osm = {k: v for k, v in inlets.items() if v.get('fetch_type') == 'fetch_osm'}
+        self.assertTrue(osm)
+        for name, inlet in osm.items():
+            self.assertNotRegex(inlet['template'], r'\bout\b', name)
+
     def test_shared_layers_config(self):
         data = self._load(CONFIG_DIR / 'shared_layers_config.json')
         for name, layer in data.items():
@@ -156,8 +166,7 @@ class TestPublicMapsLoadOnlyPublicLayers(unittest.TestCase):
                 self.assertEqual(unpublishable_map_layers(props, self.shared), [])
 
     def test_detects_undeclared_and_admin_layers(self):
-        props = {'cloud': {'outlets': ['webmap']},
-                 'layers': {'roads': {}, 'regions': {'layer_def': 'regions'},
+        props = {'layers': {'roads': {}, 'regions': {'layer_def': 'regions'},
                             'ok': {'access': ['public']}},
                  'assets': {'webmap': {'in_layers': ['roads', 'regions', 'ok']}}}
         self.assertEqual(unpublishable_map_layers(props, {'regions': {'access': ['admin']}}),
@@ -541,7 +550,6 @@ if __name__ == '__main__':
 class TestConfigChecks(unittest.TestCase):
     def _props(self):
         return {'versioned_outlets': [], 'app_url': '/api',
-                'cloud': {'outlets': ['webmap', 'console']},
                 'layers': {'roads': {'access': ['public']}},
                 'assets': {'console': {'config_def': 'console'},
                            'webmap': {'config_def': 'webmap', 'show_user_location': True,
@@ -568,11 +576,10 @@ class TestConfigChecks(unittest.TestCase):
         props['assets']['webmap']['in_layers'].append('ghost')
         props['layers']['creeks'] = {}
         props['assets']['webmap']['in_layers'].append('creeks')
-        props['cloud']['outlets'].append('sqldb')
         shared = self._shared()
         shared['outlets']['console'] = {}
         got = '\n'.join(config_checks.atlas_config_problems(props, shared))
         for needle in ('versioned_outlets', 'show_user_location', "undefined 'ghost'",
-                       "'sqldb', which is not an asset", "'console' declares no access",
+                       "'console' declares no access",
                        'webmap:creeks=None'):
             self.assertIn(needle, got)

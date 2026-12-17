@@ -24,6 +24,10 @@ ACTIVE_ATLASES = [
 # list must be in the public mirror (atlas_store.CLIENT_FETCHED_OUTLETS).
 PUBLIC_MAP_OUTLETS = ('webmap', '3dview')
 
+# Outlets every atlas is expected to say who may see. One that declares no
+# access is not published (#175), so a missing value would quietly take it offline.
+MUST_DECLARE_ACCESS = ('console',) + PUBLIC_MAP_OUTLETS
+
 
 def load_shared(config_dir) -> dict:
     """The shared templates the checks resolve `layer_def`/`config_def` against."""
@@ -62,11 +66,8 @@ def unpublishable_map_layers(props: dict, shared_layers: dict) -> list:
     Declaring it is the only state both agree on.
     """
     layers = props.get('layers') or {}
-    allow = (props.get('cloud') or {}).get('outlets')
     found = []
     for outlet in PUBLIC_MAP_OUTLETS:
-        if allow is not None and outlet not in allow:
-            continue
         asset = (props.get('assets') or {}).get(outlet) or {}
         if 'public' not in (asset.get('access') or ['public']):
             continue
@@ -121,15 +122,9 @@ def atlas_config_problems(props: dict, shared: dict) -> list:
     if props.get('app_url') != API_PATH:
         problems.append(f"app_url must be {API_PATH!r}, is {props.get('app_url')!r}")
 
-    outlets = (props.get('cloud') or {}).get('outlets')
-    if outlets is None:
-        problems.append("no cloud.outlets allowlist")
-    else:
-        for o in outlets:
-            if o not in assets:
-                problems.append(f"cloud.outlets names '{o}', which is not an asset")
-            elif outlet_access(assets[o], shared['outlets']) is None:
-                problems.append(f"allowlisted outlet '{o}' declares no access (#175)")
+    for name in MUST_DECLARE_ACCESS:
+        if name in assets and outlet_access(assets[name], shared['outlets']) is None:
+            problems.append(f"outlet '{name}' declares no access, so it would not publish (#175)")
 
     problems += [f"public map loads a non-public layer: {x}"
                  for x in unpublishable_map_layers(props, shared['layers'])]

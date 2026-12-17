@@ -437,6 +437,20 @@ ul {
   margin-bottom: 12px;
 }
 
+.help-page-content img {
+  display: block;
+  max-width: 100%;
+  margin: 16px 0 20px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+
+/* An address filled in with the reader's atlas (js/help_atlas.js) */
+.help-page-content a.atlas-link {
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
 .help-page-content li {
   margin-bottom: 6px;
 }

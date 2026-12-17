@@ -49,6 +49,7 @@ import utils
 import vector_inlets
 import email_inlet
 import atlas_logs
+import superadmin
 from biochar_routes import biochar_router
 import webapp_auth
 import webapp_people
@@ -100,7 +101,7 @@ SESSION_ERRORS = (atlas_lock.AtlasLocked, atlas_lock.LeaseLost,
 
 @app.exception_handler(webapp_auth.AuthRequired)
 async def _auth_required_handler(request: Request, exc: webapp_auth.AuthRequired):
-    return webapp_auth.auth_required_response(exc)
+    return webapp_auth.auth_required_response(exc, request)
 
 
 @app.exception_handler(atlas_lock.AtlasLocked)
@@ -722,6 +723,32 @@ async def federation_post(swalename: str, layer_name: str, request: Request):
     return _federation_errors(run, f"federation change {swalename}/{layer_name}")
 
 
+def _delta_feature_collection(delta_package: Dict[str, Any]) -> Dict[str, Any]:
+    """The delta as a FeatureCollection, keeping its other members (layer,
+    action). 400 if it isn't GeoJSON, has no features, or one isn't a Feature."""
+    if delta_package.get('type') == 'FeatureCollection' and isinstance(
+            delta_package.get('features'), list):
+        fc = delta_package
+    else:
+        body = {k: v for k, v in delta_package.items()
+                if k not in ('layer', 'action', 'apply', 'source')}
+        try:
+            features = geojson_import.as_features(body)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"not GeoJSON: {e}")
+        # apply and source are transport fields, popped from the package below.
+        fc = {k: v for k, v in delta_package.items() if k in ('layer', 'action')}
+        fc.update({'type': 'FeatureCollection', 'features': features})
+    if not fc['features']:
+        raise HTTPException(status_code=400, detail="no features to store")
+    bad = [i for i, f in enumerate(fc['features'])
+           if not isinstance(f, dict) or f.get('type') != 'Feature']
+    if bad:
+        raise HTTPException(status_code=400,
+                            detail=f"features {bad[:5]} are not GeoJSON Features")
+    return fc
+
+
 @app.post("/delta_upload/{swalename}")
 async def json_upload(payload: JSONPayload, swalename: str):
     """Store a delta, and apply it when the atlas is free.
@@ -737,9 +764,15 @@ async def json_upload(payload: JSONPayload, swalename: str):
     """
     try:
         delta_package = payload.data
-        fc = delta_package #['features']
-        layer = delta_package['layer']
-        action = delta_package['action']
+        layer = delta_package.get('layer')
+        action = delta_package.get('action')
+        if not layer or not action:
+            raise HTTPException(status_code=400, detail="delta needs 'layer' and 'action'")
+        # Store a FeatureCollection whatever arrived: an uploaded file may be a
+        # single Feature or a bare geometry (as /create accepts), and a delta
+        # without 'features' breaks every later refresh of its layer. Refused
+        # here, before anything is written.
+        fc = _delta_feature_collection(delta_package)
         # Auto-apply is keyed on the source (issue #131, C7): interactive
         # sources default to immediate apply; bulk sources send apply=False
         # to accumulate. Transport flag only — not persisted in the delta.
@@ -1071,6 +1104,30 @@ async def usage_page(page: str = 'index.html'):
                     headers={'Cache-Control': 'no-store'})
 
 
+# The superadmin page (superadmin.py): deployment-wide, for SCS developers and
+# operators. Like /usage, these name no atlas and are not in ROUTE_ROLES, so
+# only scs-admin may load them. The viewer function sends /superadmin here.
+# No trailing-slash routes, for the same reason as /usage.
+@app.get("/superadmin")
+async def superadmin_page():
+    page = versioning.atlas_path(local_path='templates/superadmin.html', version='app')
+    return FileResponse(str(page), media_type='text/html; charset=utf-8',
+                        headers={'Cache-Control': 'no-store'})
+
+
+@app.get("/superadmin/atlases")
+async def superadmin_atlases():
+    """Every atlas in this deployment, with its published version."""
+    settings = atlas_store.cloud_settings({})
+    atlases = await asyncio.to_thread(
+        superadmin.list_atlases, atlas_store._s3(),
+        settings['private_bucket'], settings['outlets_bucket'])
+    return {'atlases': atlases,
+            'env': os.environ.get('ATLAS_ENV', ''),
+            'private_bucket': settings['private_bucket'],
+            'outlets_bucket': settings['outlets_bucket']}
+
+
 @app.get("/job-status")
 async def job_status(swale: str, id: str):
     """A job's status: state queued|running|succeeded|failed, result, error."""
@@ -1194,7 +1251,7 @@ async def list_starters():
     webapp; a bare /starters path would fall through to the atlas-slug
     redirect and 302 instead.
 
-    Returns [{key, label, description}], with 'simple' first when present.
+    Returns [{key, label, description, layers}], with 'simple' first when present.
     """
     starters = []
     for path in sorted(_starter_dir().glob("*_starter.json")):
@@ -1205,10 +1262,14 @@ async def list_starters():
         except (json.JSONDecodeError, OSError) as e:
             logging.warning(f"Skipping unreadable starter {path.name}: {e}")
             continue
+        layers = data.get("layers") or {}
         starters.append({
             "key": key,
             "label": data.get("label", key),
             "description": data.get("description", ""),
+            # Names only, in the starter's order, for the picker's summary line.
+            "layers": list(layers) if isinstance(layers, dict)
+                      else [layer.get("name") for layer in layers if isinstance(layer, dict)],
         })
     starters.sort(key=lambda s: (s["key"] != "simple", s["label"]))
     return {"status": "success", "starters": starters}

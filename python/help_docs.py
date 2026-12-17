@@ -124,11 +124,16 @@ def group_by_section(pages, audiences=AUDIENCES):
     return groups
 
 
-def use_case_groups(pages, audiences):
-    """The console's help list: [{'name': heading, 'cases': [{'name', 'uri'}]}]."""
+def use_case_groups(pages, audiences, atlas=None):
+    """The console's help list: [{'name': heading, 'cases': [{'name', 'uri'}]}].
+
+    With `atlas`, links carry ?atlas=, which fills in a page's ATLASNAME
+    addresses (templates/js/help_atlas.js).
+    """
+    query = f'?atlas={atlas}' if atlas else ''
     return [
         {'name': heading,
-         'cases': [{'name': p['title'], 'uri': p['url']} for p in members]}
+         'cases': [{'name': p['title'], 'uri': p['url'] + query} for p in members]}
         for heading, members in group_by_section(pages, audiences)
     ]
 

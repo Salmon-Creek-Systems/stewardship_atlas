@@ -234,6 +234,19 @@ def build_definitions(configs: List[Dict]) -> Definitions:
     return Definitions(assets=all_assets)
 
 
+def _dagster_instance() -> Optional[DagsterInstance]:
+    """The persistent instance when DAGSTER_HOME is set, else None (ephemeral).
+
+    Dagster refuses a DAGSTER_HOME that doesn't exist, and a Fargate worker
+    starts with an empty /tmp, so the directory is created here.
+    """
+    home = os.environ.get('DAGSTER_HOME')
+    if not home:
+        return None
+    os.makedirs(home, exist_ok=True)
+    return DagsterInstance.get()
+
+
 def refresh_layer(config: Dict, layer_name: str, mode: str = "update", cascade: bool = True):
     """
     Refresh one layer through the Dagster asset graph (issue #131, T2).
@@ -279,7 +292,7 @@ def refresh_layer(config: Dict, layer_name: str, mode: str = "update", cascade: 
             "ops": {f"{atlas_slug}__layer_{layer_name}": {"config": {"mode": "rebuild"}}}
         }
 
-    instance = DagsterInstance.get() if os.environ.get('DAGSTER_HOME') else None
+    instance = _dagster_instance()
     return materialize(
         assets,
         selection=selection,
@@ -305,5 +318,5 @@ def materialize_asset(config: Dict, asset_name: str):
     if not any(key in a.keys for a in assets):
         raise ValueError(f"No asset '{asset_name}' in atlas '{atlas_slug}'")
 
-    instance = DagsterInstance.get() if os.environ.get('DAGSTER_HOME') else None
+    instance = _dagster_instance()
     return materialize(assets, selection=[key], instance=instance)

@@ -330,8 +330,7 @@ def _archive_config(tmp_path, **cloud):
 
 
 def test_archivable_outlets_includes_protected_ones(tmp_path):
-    """The archive is private, so it is not filtered by tier or by the public
-    `cloud.outlets` allowlist."""
+    """The archive is private, so it is not filtered by tier."""
     assert atlas_store.archivable_outlets(_archive_config(tmp_path)) == [
         'console', 'webmap']
 

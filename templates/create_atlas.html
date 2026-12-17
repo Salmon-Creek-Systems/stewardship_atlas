@@ -22,10 +22,37 @@
         .onboard-modal-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px;
                              padding: 6px 10px; border-bottom: 1px solid #ddd; font-size: 14px; flex-wrap: wrap; }
         #onboard-form-frame { flex: 1; border: 0; width: 100%; }
+        /* Until /api/me says who you are, only the title and the login check show. */
+        #controls.auth-pending > .control-panel:not(.title-panel):not(#auth-panel) { display: none; }
+        #auth-panel { font-size: 13px; }
+        #auth-panel .button { display: inline-block; margin-top: 6px; }
+
+        /* Starter picker: a centered modal, one click picks. */
+        #starter-button { width: 100%; text-align: left; cursor: pointer; }
+        #starter-modal { position: fixed; inset: 0; z-index: 2000; display: none;
+                         align-items: center; justify-content: center;
+                         background: rgba(0,0,0,0.45); }
+        #starter-modal.open { display: flex; }
+        .starter-dialog { background: #fff; color: #222; border-radius: 8px; font-family: system-ui, sans-serif;
+                          width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px);
+                          overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.35); }
+        .starter-dialog h3 { margin: 0; padding: 14px 18px; border-bottom: 1px solid #e5e5e5;
+                             display: flex; justify-content: space-between; align-items: center;
+                             font-size: 16px; }
+        .starter-close { background: none; border: none; font-size: 20px; cursor: pointer; color: #666; }
+        .starter-option { display: block; width: 100%; text-align: left; padding: 12px 18px;
+                          border: none; border-bottom: 1px solid #eee; background: #fff;
+                          cursor: pointer; font: inherit; color: inherit; }
+        .starter-option:hover, .starter-option:focus { background: #f0f7f2; outline: none; }
+        .starter-option.selected { background: #e3f2e8; }
+        .starter-option .s-label { font-weight: 600; font-size: 14px; }
+        .starter-option .s-desc { font-size: 13px; color: #555; margin-top: 2px; }
+        .starter-option .s-layers { font-size: 12px; color: #2a6; margin-top: 4px;
+                                    font-family: ui-monospace, Menlo, monospace; }
     </style>
 </head>
 <body>
-    <div id="controls">
+    <div id="controls" class="auth-pending">
         <div class="control-panel title-panel">
             <h4>Create New Atlas</h4>
             <a href="/" class="button link-button">Home</a>
@@ -38,6 +65,7 @@
             <p style="margin:4px 0 0 0; font-size:13px;">Four steps, top to bottom: name your atlas, sign in, fill in the onboarding form, then draw your area and build.</p>
             <div id="onboard-invite-error" class="onboard-error" style="display:none;"></div>
         </div>
+        <div class="control-panel" id="auth-panel">Checking your login&hellip;</div>
 
         <div class="control-panel">
             <div class="onboard onboard-step" style="display:none;">1. Name your atlas</div>
@@ -79,7 +107,10 @@
 
         <div class="control-panel">
             <label>Starter:</label>
-            <select id="starter-select" class="input-field"></select>
+            <!-- The picker (starter-modal) sets this hidden select and fires
+                 'change', so everything that reads starterSelect.value is unchanged. -->
+            <select id="starter-select" class="input-field" hidden></select>
+            <button type="button" id="starter-button" class="input-field">Loading starters&hellip;</button>
             <div id="starter-description" style="font-size:12px; color:#666; margin-top:4px;"></div>
         </div>
 
@@ -156,6 +187,14 @@
         </div>
     </div>
 
+    <div id="starter-modal" role="dialog" aria-modal="true" aria-labelledby="starter-modal-title">
+        <div class="starter-dialog">
+            <h3><span id="starter-modal-title">Choose a starter</span>
+                <button type="button" class="starter-close" aria-label="Close">&times;</button></h3>
+            <div id="starter-options"></div>
+        </div>
+    </div>
+
     <script>
     const TERRAIN_SOURCE = {
         type: 'raster',
@@ -201,16 +240,109 @@
     // API is on the same origin.
     const API = '/api';
 
+    // Creating an atlas needs an scs-admin login (/create_atlas names no atlas,
+    // atlas_auth). Check it before the form is filled in, so nobody draws an
+    // area only to be refused at the end. The API is still what enforces it;
+    // this page is a public static file.
+    const LOGIN_URL = API + '/auth/login?next=' + encodeURIComponent('/create');
+    (function checkLogin() {
+        const controls = document.getElementById('controls');
+        const panel = document.getElementById('auth-panel');
+        // An invite (onboarding wizard, below) brings its own sign-in step,
+        // and its partner is not an scs-admin.
+        if (new URLSearchParams(window.location.search).get('invite')) {
+            panel.remove();
+            controls.classList.remove('auth-pending');
+            return;
+        }
+        fetch(API + '/me', { cache: 'no-store' })
+            .then(function(r) {
+                if (r.status === 401) { window.location.replace(LOGIN_URL); return null; }
+                return r.ok ? r.json() : {};
+            }, function() { return {}; })
+            .then(function(me) {
+                if (me === null) return;
+                if (me.username && !me.all_atlases) {
+                    panel.innerHTML = 'You are logged in as <strong></strong>, which can&rsquo;t create atlases. ' +
+                        'Creating an atlas needs a Salmon Creek Systems admin account.<br>' +
+                        '<a class="button link-button" href="' + API + '/auth/logout">Log out</a>';
+                    panel.querySelector('strong').textContent = me.email || me.username;
+                    return;
+                }
+                // Logged in as scs-admin, or no auth answer at all (a page
+                // opened from disk): show the form and let the API decide.
+                panel.remove();
+                controls.classList.remove('auth-pending');
+            });
+    })();
+
     // Populate the starter dropdown from the server.
     let starters = [];
     const starterSelect = document.getElementById('starter-select');
     const starterDesc = document.getElementById('starter-description');
 
+    const starterButton = document.getElementById('starter-button');
+    const starterModal = document.getElementById('starter-modal');
+    const starterOptions = document.getElementById('starter-options');
+
     function updateStarterDescription() {
         const s = starters.find(s => s.key === starterSelect.value);
         starterDesc.textContent = s ? s.description : '';
+        starterButton.textContent = (s ? s.label : 'Choose a starter') + ' \u25BE';
     }
     starterSelect.addEventListener('change', updateStarterDescription);
+
+    // One row per starter: label, description, and the names of its layers.
+    // A single click picks it and closes the modal.
+    function renderStarterOptions() {
+        starterOptions.innerHTML = '';
+        starters.forEach(function(s) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'starter-option' + (s.key === starterSelect.value ? ' selected' : '');
+            const label = document.createElement('div');
+            label.className = 's-label';
+            label.textContent = s.label;
+            row.appendChild(label);
+            if (s.description) {
+                const desc = document.createElement('div');
+                desc.className = 's-desc';
+                desc.textContent = s.description;
+                row.appendChild(desc);
+            }
+            if (s.layers && s.layers.length) {
+                const layers = document.createElement('div');
+                layers.className = 's-layers';
+                layers.textContent = 'Layers: ' + s.layers.join(', ');
+                row.appendChild(layers);
+            }
+            row.addEventListener('click', function() {
+                if (starterSelect.value !== s.key) {
+                    starterSelect.value = s.key;
+                    starterSelect.dispatchEvent(new Event('change'));
+                }
+                closeStarterModal();
+            });
+            starterOptions.appendChild(row);
+        });
+    }
+    function openStarterModal() {
+        if (!starters.length) return;
+        renderStarterOptions();
+        starterModal.classList.add('open');
+        const current = starterOptions.querySelector('.selected') || starterOptions.firstChild;
+        if (current) current.focus();
+    }
+    function closeStarterModal() {
+        starterModal.classList.remove('open');
+        starterButton.focus();
+    }
+    starterButton.addEventListener('click', openStarterModal);
+    starterModal.querySelector('.starter-close').addEventListener('click', closeStarterModal);
+    starterModal.addEventListener('click', function(e) { if (e.target === starterModal) closeStarterModal(); });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && starterModal.classList.contains('open')) closeStarterModal();
+    });
 
     fetch(API + '/create-starters')
         .then(r => r.json())
@@ -221,7 +353,10 @@
                 .join('');
             updateStarterDescription();
         })
-        .catch(e => { starterDesc.textContent = 'Could not load starters: ' + e.message; });
+        .catch(e => {
+            starterButton.textContent = 'No starters';
+            starterDesc.textContent = 'Could not load starters: ' + e.message;
+        });
 
     document.getElementById('basemap-select').addEventListener('change', function() {
         map.getSource('basemap').setTiles(BASEMAP_SOURCES[this.value].tiles);
@@ -482,6 +617,9 @@
         try {
             resp = await fetch(window.onboarding ? window.onboarding.createUrl() : API + '/create_atlas', {
                 method: 'POST',
+                // Handle a 401 here (below) instead of shared_utils.js
+                // sending the page to the login and losing the form.
+                atlasAuthRedirect: false,
                 headers: { 'Content-Type': 'application/json' },
                 // An uploaded boundary wins: the server derives the bbox from
                 // its envelope, so the two never disagree.
@@ -496,11 +634,27 @@
 
         if (!resp.ok) {
             const body = await resp.json().catch(() => ({}));
-            const detail = body.detail
-                || (body.error === 'login_required' ? 'Sign in first.' : body.error)
-                || resp.statusText;
-            appendLog('ERROR: ' + detail);
             document.getElementById('loading-progress').style.display = 'none';
+            if (resp.status === 401) {
+                // The login ran out while the form was open. Keep everything
+                // here: log in again in another tab, then press the button again.
+                const log = document.getElementById('progress-log');
+                log.innerHTML = '';
+                appendLog(body.error === 'forbidden'
+                    ? 'This account cannot create atlases (needs an SCS admin login).'
+                    : 'Your login has expired. Nothing was created and your entries are kept.');
+                const again = document.createElement('a');
+                again.href = window.onboarding ? window.onboarding.loginUrl() : LOGIN_URL;
+                again.target = '_blank';
+                again.textContent = 'Log in again (new tab), then press ' + this.textContent + ' again';
+                again.style.color = '#9cf';
+                log.appendChild(again);
+                this.disabled = false;
+                document.getElementById('draw-btn').disabled = !!drawnBbox;
+                document.getElementById('clear-btn').disabled = !(drawnBbox || uploadedBoundary);
+                return;
+            }
+            appendLog('ERROR: ' + (body.detail || body.error || resp.statusText));
             this.disabled = false;
             document.getElementById('draw-btn').disabled = !!(drawnBbox || uploadedBoundary);
             document.getElementById('clear-btn').disabled = !(drawnBbox || uploadedBoundary);
@@ -589,6 +743,7 @@
         window.onboarding = {
             ready: () => !!(state.invite && state.invite.status === 'open' && state.me && state.formOk),
             createUrl: () => API + '/onboarding/create/' + encodeURIComponent(token),
+            loginUrl: () => loginUrl(),
             // Through the login again: the session's groups predate the new
             // atlas, and Cognito signs a signed-in browser straight back.
             doneUrl: (slug) => {
@@ -739,7 +894,7 @@
                 $('onboard-form-status').textContent = 'Please fill it in before you build.';
             }
             try {
-                const m = await fetch(API + '/me', { loginRedirect: false });
+                const m = await fetch(API + '/me', { atlasAuthRedirect: false, cache: 'no-store' });
                 if (m.ok) { state.me = await m.json(); showSignedIn(); }
             } catch (e) {}
             if (state.formRequired) await checkForm(true);

@@ -1768,11 +1768,7 @@
                             "creeks",
                             "photos"
                         ],
-                        "access": [
-                            "public",
-                            "internal",
-                            "admin"
-                        ],
+                        "access": ["internal"],
                         "config": {
                             "asset_type": "outlet",
                             "name": "3dview",

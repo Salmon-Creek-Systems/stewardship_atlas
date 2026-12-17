@@ -16,10 +16,15 @@ function authLink(status, here) {
 }
 
 if (typeof document !== 'undefined') {
+    // Taken at load, before the page wraps window.fetch to send any
+    // login_required 401 to the login page. Here a 401 only means "show Log in";
+    // through the wrapper it forced every visitor of a public console to log in.
+    var authLinkFetch = window.fetch.bind(window);
+
     document.addEventListener('DOMContentLoaded', function () {
         var links = document.querySelectorAll('a[data-auth-link]');
         if (!links.length) return;
-        fetch('/api/me', { cache: 'no-store' })
+        authLinkFetch('/api/me', { cache: 'no-store' })
             .then(function (r) { return r.status; }, function () { return 0; })
             .then(function (status) {
                 var link = authLink(status, window.location.pathname + window.location.search);
