@@ -49,7 +49,9 @@ CREATE_PAGE_CSS = ('map.css', 'shared_controls.css')
 # Scripts every page links by absolute /local/js/ URL.
 SITE_JS = ('auth_link.js',                         # Log in / Log out (console_new.html, overlook.html)
            'version_badge.js',                     # the top bar's version badge (same pages)
-           'shared_utils.js')                      # the create page's Go to parser (create_atlas.html)
+           'shared_utils.js',                      # the create page's Go to parser (create_atlas.html)
+           'help_atlas.js')                        # live per-atlas links in help pages (help.html)
+HELP_IMAGE_SUFFIXES = ('.jpg', '.png')
 # The site icon (scripts/make_favicon.py). Browsers ask for /favicon.ico and
 # /apple-touch-icon.png at the root; viewer_request.js serves them from /local/.
 FAVICON_FILES = ('favicon.svg', 'favicon.ico', 'apple-touch-icon.png')
@@ -126,6 +128,12 @@ def plan_site_assets(repo_root) -> list:
                         'kind': 'render', 'source': source, 'required': True})
     entries.append({'path': 'documents/help/index.html', 'kind': 'index',
                     'source': None, 'required': True})
+
+    # Screenshots, linked from help pages as ../images/help/NAME.
+    for source in sorted((documents / 'images' / 'help').glob('*')):
+        if source.suffix in HELP_IMAGE_SUFFIXES:
+            entries.append({'path': f'documents/images/help/{source.name}', 'kind': 'copy',
+                            'source': source, 'required': True})
 
     # Manuals are optional — they are long-form docs that may not be present in
     # a checkout, and the index simply omits what is missing.

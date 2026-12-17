@@ -98,6 +98,15 @@ class TestPlan(SiteAssetsTestCase):
                          self.repo / 'documents' / 'site' / 'about.md')
         self.assertIn('documents/contact.html', entries)
 
+    def test_help_screenshots_sit_where_help_pages_link_them(self):
+        images = self.repo / 'documents' / 'images' / 'help'
+        images.mkdir(parents=True)
+        (images / 'shot.jpg').write_bytes(b'JPG')
+        (images / '.DS_Store').write_bytes(b'x')
+        paths = self.paths()
+        self.assertIn('documents/images/help/shot.jpg', paths)
+        self.assertNotIn('documents/images/help/.DS_Store', paths)
+
     def test_absent_manual_is_simply_omitted(self):
         repo = fixture_repo(self.tmp / 'nomanuals', manuals=())
         paths = self.paths(site_assets.plan_site_assets(repo))
@@ -181,6 +190,28 @@ class TestAuthLink(SiteAssetsTestCase):
         console = (REPO_ROOT / 'templates' / 'console_new.html').read_text()
         self.assertIn('<script src="/local/js/auth_link.js"></script>', console)
         self.assertIn('data-auth-link hidden', console)
+
+
+    def test_the_admin_link_goes_to_staging(self):
+        # Publishing leaves console/admin out, so ../admin/ is a 404 from a published console.
+        console = (REPO_ROOT / 'templates' / 'console_new.html').read_text()
+        self.assertNotIn('href="../admin/"', console)
+        self.assertEqual(console.count('<a href="../../../../staging/outlets/console/admin/">Admin</a>'), 2)
+
+
+class TestHelpAtlasLinks(SiteAssetsTestCase):
+    """Help pages' ATLASNAME addresses, filled in from ?atlas= (help_atlas.js)."""
+
+    def test_help_pages_load_the_published_script(self):
+        self.assertIn('js/help_atlas.js', self.paths())
+        template = (REPO_ROOT / 'templates' / 'help.html').read_text()
+        self.assertIn('<script src="/local/js/help_atlas.js"></script>', template)
+
+    def test_getting_started_uses_the_placeholder_the_script_fills(self):
+        page = (REPO_ROOT / 'documents' / 'help' / 'getting_started.md').read_text()
+        self.assertIn('`https://fireatlas.org/ATLASNAME`', page)
+        self.assertIn('`ATLASNAME`.', page)
+        self.assertNotIn('youratlas', page)
 
 
 class TestVersionBadge(SiteAssetsTestCase):

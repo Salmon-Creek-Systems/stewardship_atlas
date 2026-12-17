@@ -5,6 +5,7 @@ links to, a manual link to a renamed page, a "?" in a template pointing at a
 page or section that doesn't exist.
 """
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -54,6 +55,13 @@ class TestHelpPages(unittest.TestCase):
                     self.assertTrue(resolved.exists(), f"{target} does not exist")
                     if anchor:
                         self.assertIn(anchor, help_docs.heading_anchors(resolved.read_text()))
+
+    def test_images_exist_and_have_alt_text(self):
+        for path in sorted(HELP.glob('*.md')):
+            for alt, src in re.findall(r'!\[([^\]]*)\]\(([^)]+)\)', path.read_text()):
+                with self.subTest(page=path.name, image=src):
+                    self.assertTrue((HELP / src).resolve().is_file(), f"{src} does not exist")
+                    self.assertTrue(alt.strip(), "an image needs alt text")
 
     def test_every_help_page_is_linked_from_a_manual(self):
         linked = set()
@@ -146,6 +154,8 @@ class TestHelpDocsHelpers(unittest.TestCase):
         self.assertEqual(help_docs.use_case_groups(pages, ('user',)),
                          [{'name': 'Managing Datasets', 'cases': [{'name': 'B', 'uri': 'u/b'}]}])
         self.assertEqual(len(help_docs.use_case_groups(pages, ('user', 'admin'))[0]['cases']), 2)
+        self.assertEqual(help_docs.use_case_groups(pages, ('user',), atlas='sfm')[0]['cases'][0]['uri'],
+                         'u/b?atlas=sfm')
 
     def test_slugify_matches_markdown_toc(self):
         self.assertEqual(help_docs.slugify('The Web Map'), 'the-web-map')

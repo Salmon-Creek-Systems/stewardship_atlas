@@ -8,6 +8,10 @@ Each section is an overview that points to a short how-to page for the details.
 For the viewer's side — the web map, sharing, downloads — see the
 [User Manual](user_manual.md).
 
+If this is your first time, do the short walkthrough in
+[Getting Started with Your New Atlas](help/getting_started.md) first. It ends
+with your first edit and your first publish.
+
 ---
 
 ## Staging vs. Published
