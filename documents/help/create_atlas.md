@@ -25,8 +25,8 @@ through four numbered steps on the left.
 1. **Name your atlas.** Keep the Atlas ID short and simple.
 2. **Sign in** with Google, or make a username and password and then sign in
    with it. This account becomes your atlas's admin.
-3. **Fill in the onboarding form.** It opens with your Atlas ID filled in; leave
-   that as it is. When you've submitted it, click **I've submitted it**. The
+3. **Fill in the onboarding form.** It opens with your atlas name and link filled
+   in; leave the link as it is. When you've submitted it, click **I've submitted it**. The
    form can take a minute to arrive. Once it's received, the name can't change.
 4. **Mark your area, pick a starter and click Build my atlas.** When it's ready
    you're taken to your atlas's admin console, where you can add your own

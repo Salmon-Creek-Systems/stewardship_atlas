@@ -129,8 +129,21 @@ class TestForm(unittest.TestCase):
         settings = onboarding.load_settings(CONFIG_DIR)
         self.assertTrue(settings['form_url'].endswith('/viewform'))
         self.assertLessEqual({'atlas_id', 'atlas_name', 'email'}, set(settings['prefill']))
-        self.assertTrue(settings['prefill']['atlas_id'].startswith('entry.'))
+        self.assertTrue(settings['prefill']['atlas_name'].startswith('entry.'))
+        self.assertTrue(settings['prefill']['atlas_link'].startswith('entry.'))
+        self.assertEqual(settings['atlas_id_column'], 'Fire Atlas Link')
         self.assertTrue(settings['require_form'])
+
+    def test_the_link_names_the_slug(self):
+        self.assertTrue(onboarding.names_slug('https://fireatlas.org/ridgefsc/', 'ridgefsc'))
+        self.assertTrue(onboarding.names_slug('fireatlas.org/RidgeFSC', 'ridgefsc'))
+        self.assertTrue(onboarding.names_slug('ridgefsc', 'ridgefsc'))
+        self.assertFalse(onboarding.names_slug('https://fireatlas.org/ridgefsc2/', 'ridgefsc'))
+        self.assertFalse(onboarding.names_slug('https://ridgefsc.example.org/', 'ridgefsc'))
+        self.assertFalse(onboarding.names_slug('', 'ridgefsc'))
+        rows = [['Timestamp', 'Fire Atlas Link '], ['t', 'https://fireatlas.org/ridgefsc/']]
+        self.assertTrue(onboarding.form_submitted({**SETTINGS, 'atlas_id_column': 'Fire Atlas Link'},
+                                                  'ridgefsc', rows=rows))
 
 
 class TestRoutes(Base):

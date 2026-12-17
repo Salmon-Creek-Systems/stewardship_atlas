@@ -227,7 +227,8 @@ def _sheet_rows(sheet_id):
 
 
 def form_submitted(settings, slug, rows=None):
-    """True when the form's response sheet has a row whose atlas ID is ``slug``.
+    """True when the form's response sheet has a row naming ``slug`` in
+    ``atlas_id_column`` (the slug itself, or the atlas link, ``names_slug``).
 
     ``rows`` is the sheet as a list of rows, header first (for tests).
     """
@@ -252,8 +253,20 @@ def form_submitted(settings, slug, rows=None):
         raise OnboardingError('The onboarding form isn’t connected right. '
                               'Ask Salmon Creek Systems.', 503)
     i = header.index(column)
-    want = slug.strip().lower()
-    return any(len(row) > i and row[i].strip().lower() == want for row in rows[1:])
+    return any(len(row) > i and names_slug(row[i], slug) for row in rows[1:])
+
+
+def names_slug(cell, slug):
+    """True when a response cell is ``slug``, or a link with ``slug`` as a path
+    segment (the prefilled ``https://fireatlas.org/{slug}/``). Case-insensitive."""
+    from urllib.parse import urlparse
+    cell, want = (cell or '').strip().lower(), slug.strip().lower()
+    if not want:
+        return False
+    if cell == want:
+        return True
+    path = urlparse(cell if '://' in cell else 'https://' + cell).path
+    return want in [seg for seg in path.split('/') if seg]
 
 
 # ── Build ────────────────────────────────────────────────────────────────────

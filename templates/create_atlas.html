@@ -67,7 +67,7 @@
 
         <div id="onboard-form" class="control-panel onboard" style="display:none;">
             <div class="onboard-step">3. Onboarding form</div>
-            <p style="margin:0 0 6px 0; font-size:13px;">Tell us about your organization. The form opens with your Atlas ID filled in; keep it as it is.</p>
+            <p style="margin:0 0 6px 0; font-size:13px;">Tell us about your organization. The form opens with your atlas name and link filled in; keep the link as it is.</p>
             <button id="onboard-open-form" class="button" style="width:100%;" disabled>Open the form</button>
             <div id="onboard-form-status" style="font-size:13px; margin-top:6px;"></div>
         </div>
@@ -682,7 +682,7 @@
                     lockName(true);
                 } else if (!quiet) {
                     status.textContent = 'Not received yet for ' + slugEl.value
-                        + '. Responses can take a minute to arrive; check again shortly. The form’s Atlas ID must match exactly.';
+                        + '. Responses can take a minute to arrive; check again shortly. The form’s Fire Atlas Link must be left as filled in.';
                 }
             } catch (e) {
                 if (!quiet) status.textContent = 'Could not check: ' + e.message;

@@ -372,7 +372,7 @@ Plain `/create` is for SCS (scs-admin). A new partner gets an **invite link** in
 2. **The partner follows the link.** The create page becomes a four-step wizard:
    1. Name the atlas (the Atlas ID is its address and email).
    2. Sign in: Google, or make a username and password (one per invite, never an existing username), then sign in with it.
-   3. Fill in the partner onboarding Google Form, shown in the page and prefilled with the Atlas ID. The page checks the form's response sheet for a row with that Atlas ID, and then locks the name.
+   3. Fill in the partner onboarding Google Form, shown in the page and prefilled with the atlas name and link. The page checks the form's response sheet for a row whose link names that Atlas ID, and then locks the name.
    4. Draw the area, pick a starter, and click **Build my atlas**.
 3. **The build** (`POST /api/onboarding/create/{token}`) needs the login, an open invite and the form row. It queues the ordinary `create_atlas` job, creates the atlas's Cognito groups and puts the partner in `{slug}-admin`, then marks the invite used. The partner lands on the admin console and can add their own people from the People panel.
 
@@ -380,7 +380,7 @@ Plain `/create` is for SCS (scs-admin). A new partner gets an **invite link** in
 
 - `form_url`: the form's `…/viewform` link.
 - `prefill`: the `entry.N` ids for `atlas_id`, `atlas_name`, `atlas_link`, `organization` and `email`. No edit access is needed: they are the second number of each question in the form page's `FB_PUBLIC_LOAD_DATA_` (view source). A null entry isn't prefilled.
-- `atlas_id_column`: the response-sheet header of the short-answer question prefilled with the Atlas ID, which is that question's title exactly. Today that's the intake form's "Proposed Fire Atlas Name" question; it also prefills "Fire Atlas Link" and "Organization represented".
+- `atlas_id_column`: the response-sheet header the build checks for the Atlas ID (the URL slug). A cell matches if it is the slug, or a link with the slug as a path segment. On the intake form that's "Fire Atlas Link", prefilled with `https://fireatlas.org/{slug}/`; "Proposed Fire Atlas Name" gets the full atlas name and "Organization represented" the invite's partner.
 - The intake form records the respondent's email itself (Google's verified email), so `email` stays null.
 - `response_sheet_id`: the form's linked response spreadsheet, shared as Viewer with the gspread service account (the `scs-scvfd` project's).
 - `require_form: false` skips the response check; for testing only.
