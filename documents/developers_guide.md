@@ -383,7 +383,7 @@ Plain `/create` is for SCS (scs-admin). A new partner gets an **invite link** in
 - `atlas_id_column`: the response-sheet header the build checks for the Atlas ID (the URL slug). A cell matches if it is the slug, or a link with the slug as a path segment. On the intake form that's "Fire Atlas Link", prefilled with `https://fireatlas.org/{slug}/`; "Proposed Fire Atlas Name" gets the full atlas name and "Organization represented" the invite's partner.
 - The intake form records the respondent's email itself (Google's verified email), so `email` stays null.
 - `response_sheet_id`: the form's linked response spreadsheet, shared as Viewer with the gspread service account (the `scs-scvfd` project's).
-- `require_form: false` skips the response check; for testing only.
+- `require_form: false` skips the response check: the form is still shown and prefilled, but the build doesn't wait for it. **It is false today** (Scot, 2026-12-17) because the response sheet isn't connected yet; set it to true, with `response_sheet_id`, to gate builds on the form.
 
 The form stays the form: responses live in its sheet, nothing is copied into the atlas.
 

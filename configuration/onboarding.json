@@ -1,5 +1,5 @@
 {
-  "_comment": "Partner onboarding (python/onboarding.py). prefill: the form's entry.N ids (the second number in each question of the form page's FB_PUBLIC_LOAD_DATA_). response_sheet_id: the form's response spreadsheet, shared (Viewer) with the gspread service account. atlas_id_column: the response-sheet header the build checks for the Atlas ID (the URL slug): a cell matches if it is the slug or a link with the slug as a path segment, so the prefilled Fire Atlas Link works.",
+  "_comment": "Partner onboarding (python/onboarding.py). prefill: the form's entry.N ids (the second number in each question of the form page's FB_PUBLIC_LOAD_DATA_). response_sheet_id: the form's response spreadsheet, shared (Viewer) with the gspread service account. atlas_id_column: the response-sheet header the build checks for the Atlas ID (the URL slug): a cell matches if it is the slug or a link with the slug as a path segment, so the prefilled Fire Atlas Link works. require_form: false until the response sheet is connected (2026-12-17): the form is shown and prefilled but the build doesn't check it.",
   "form_url": "https://docs.google.com/forms/d/e/1FAIpQLSdb_JUVkHv2yuBPX6aCqcSFrPYTUa3ZAvK5frtzylI_ySgrAA/viewform",
   "prefill": {
     "atlas_name": "entry.1634456636",
@@ -10,5 +10,5 @@
   },
   "response_sheet_id": null,
   "atlas_id_column": "Fire Atlas Link",
-  "require_form": true
+  "require_form": false
 }

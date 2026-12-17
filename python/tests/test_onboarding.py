@@ -132,7 +132,7 @@ class TestForm(unittest.TestCase):
         self.assertTrue(settings['prefill']['atlas_name'].startswith('entry.'))
         self.assertTrue(settings['prefill']['atlas_link'].startswith('entry.'))
         self.assertEqual(settings['atlas_id_column'], 'Fire Atlas Link')
-        self.assertTrue(settings['require_form'])
+        self.assertIn(settings['require_form'], (True, False))
 
     def test_the_link_names_the_slug(self):
         self.assertTrue(onboarding.names_slug('https://fireatlas.org/ridgefsc/', 'ridgefsc'))

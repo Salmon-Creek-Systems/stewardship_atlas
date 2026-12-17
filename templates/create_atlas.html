@@ -608,7 +608,7 @@
         }
         function slugOk() { return /^[a-zA-Z][a-zA-Z0-9_]*$/.test(slugEl.value); }
         function refresh() {
-            $('onboard-open-form').disabled = !slugOk() || state.formOk;
+            $('onboard-open-form').disabled = !slugOk() || (state.formRequired && state.formOk);
             updateSubmitBtn();
         }
         function showError(id, msg) { const el = $(id); el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
@@ -668,6 +668,16 @@
         }
         async function checkForm(quiet) {
             if (!slugOk()) return;
+            if (!state.formRequired) {
+                // Not checked against the response sheet (require_form false):
+                // take their word for it, and keep the name the form was sent with.
+                if (!quiet) {
+                    $('onboard-form-status').innerHTML = '<span class="onboard-ok">&#10003;</span> Thanks.';
+                    lockName(true);
+                }
+                refresh();
+                return;
+            }
             const status = $('onboard-form-status');
             if (!quiet) status.textContent = 'Checking…';
             try {
@@ -726,7 +736,7 @@
             state.formRequired = body.form.required;
             if (!state.formRequired) {
                 state.formOk = true;
-                $('onboard-form-status').textContent = 'Optional for this invite.';
+                $('onboard-form-status').textContent = 'Please fill it in before you build.';
             }
             try {
                 const m = await fetch(API + '/me', { loginRedirect: false });
