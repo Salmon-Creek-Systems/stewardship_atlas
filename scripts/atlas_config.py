@@ -86,16 +86,19 @@ def push(atlas: str, path: Path, message: str, rebuild: bool, yes: bool) -> int:
         src = session.staging_dir / SOURCE_REL
         old = src.read_text() if src.exists() else ''
         if old == new:
-            print(f"{atlas}: no change")
-            return 0
-        diff = difflib.unified_diff(old.splitlines(True), new.splitlines(True),
-                                    f"s3:{atlas}/staging/{SOURCE_REL}", str(path))
-        sys.stdout.writelines(diff)
-        if not yes and input(f"\nwrite this to {atlas}? [y/N] ").strip().lower() != 'y':
-            raise SystemExit("aborted; nothing written")  # raising discards the session
-        src.write_text(new)
-        with open(session.staging_dir / LOG_REL, 'a') as f:
-            f.write(log_line(atlas, message, old, new))
+            # A shared template change still needs the rebuild, with no source edit.
+            print(f"{atlas}: no change to the source")
+            if not rebuild:
+                return 0
+        else:
+            diff = difflib.unified_diff(old.splitlines(True), new.splitlines(True),
+                                        f"s3:{atlas}/staging/{SOURCE_REL}", str(path))
+            sys.stdout.writelines(diff)
+            if not yes and input(f"\nwrite this to {atlas}? [y/N] ").strip().lower() != 'y':
+                raise SystemExit("aborted; nothing written")  # raising discards the session
+            src.write_text(new)
+            with open(session.staging_dir / LOG_REL, 'a') as f:
+                f.write(log_line(atlas, message, old, new))
         if rebuild:
             import atlas as atlas_module  # `atlas` is the atlas name here
             atlas_module.build_atlas_from_geojson(src, config_only=True,
