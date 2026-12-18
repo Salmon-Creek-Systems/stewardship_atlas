@@ -39,7 +39,7 @@
 
         <div class="sb-section" id="sb-downloads-section" style="display:none">
             <button class="sb-toggle" aria-expanded="true">
-                <span>Downloads</span>
+                <span>Data</span>
                 <svg class="chevron" width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <a href="/local/documents/help/download_gpkg.html" target="_blank" class="help-icon sb-help" title="Help: downloads">?</a>
@@ -151,7 +151,7 @@
 <div id="mobile-panel-maps" class="mobile-panel" style="display:none">
     <div class="mp-heading">Maps</div>
     <ul class="mp-list" id="mobile-maps-list"></ul>
-    <div class="mp-heading">Downloads</div>
+    <div class="mp-heading" id="mobile-downloads-heading" style="display:none">Data</div>
     <ul class="mp-list" id="mobile-downloads-list"></ul>
 </div>
 
@@ -1659,16 +1659,32 @@ function initializePage(data) {
         if (mapsSection && showBuild) mapsSection.querySelector('.sb-help').href = '/local/documents/help/build_outputs.html';
     }
 
-    // Downloads
-    if (data.downloads && data.downloads.length > 0) {
+    // Data: the atlas's published STAC catalog (internal and admin consoles,
+    // once the atlas has published), then any download outlets.
+    var stacHref = null;
+    if ((data.consoleType === 'INTERNAL' || data.consoleType === 'ADMINISTRATION') && data.currentVersion) {
+        stacHref = '/local/stac/#/external/' + window.location.host + '/' +
+            encodeURIComponent(data.swaleName) + '/catalog/catalog.json';
+    }
+    var downloads = data.downloads || [];
+    if (stacHref || downloads.length > 0) {
         var showDlBuild = data.consoleType === 'ADMINISTRATION';
         ['sb-downloads-list', 'mobile-downloads-list'].forEach(function(listId) {
             var list = document.getElementById(listId);
             if (!list) return;
-            data.downloads.forEach(function(item) {
+            if (stacHref) {
+                var sli = document.createElement('li');
+                var sa = document.createElement('a');
+                sa.href = stacHref;
+                sa.target = '_blank';
+                sa.textContent = 'Browse STAC Catalog';
+                sli.appendChild(sa);
+                list.appendChild(sli);
+            }
+            downloads.forEach(function(item) {
                 var li = document.createElement('li');
                 var a = document.createElement('a');
-                a.href = '../' + item.name + '/';
+                a.href = '../../' + item.name + '/';
                 a.textContent = item.name;
                 li.appendChild(a);
                 if (showDlBuild) {
@@ -1686,7 +1702,9 @@ function initializePage(data) {
         });
         var dlSection = document.getElementById('sb-downloads-section');
         if (dlSection) dlSection.style.display = '';
-        if (dlSection && showDlBuild) dlSection.querySelector('.sb-help').href = '/local/documents/help/build_outputs.html';
+        var dlHeading = document.getElementById('mobile-downloads-heading');
+        if (dlHeading) dlHeading.style.display = '';
+        if (dlSection && showDlBuild && downloads.length > 0) dlSection.querySelector('.sb-help').href = '/local/documents/help/build_outputs.html';
     }
 
     // PUBLIC: embed webmap
