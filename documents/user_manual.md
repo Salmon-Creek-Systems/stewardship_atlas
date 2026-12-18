@@ -93,6 +93,11 @@ downloaded as a single GeoPackage file. See
 [Download the Atlas as a GeoPackage](help/download_gpkg.md). On most atlases
 the GeoPackage needs a login, because it holds every layer.
 
+Once an atlas is published, the **Data** section of its internal and admin
+consoles also opens its STAC catalog, a standard listing of every layer and
+version that mapping tools can read. See
+[Browse the Atlas's STAC Catalog](help/browse_stac.md).
+
 ---
 
 ## Getting More Help
