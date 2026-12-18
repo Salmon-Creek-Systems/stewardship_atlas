@@ -274,3 +274,73 @@ def cloudfront_cookies(atlas, host, key_pair_id, private_key_pem, expires):
         'CloudFront-Signature': cloudfront_b64(signature),
         'CloudFront-Key-Pair-Id': key_pair_id,
     }
+
+
+# --- The member cookie (versions_and_access_design.md) -----------------------
+#
+# Read by the CloudFront viewer function, which serves a published version's
+# private files to the atlas's members. CloudFront's signed cookies above can't
+# do that: they are required per behavior, for every request, and a version's
+# public and private files share one URL tree. A function can compute an HMAC
+# but can't verify Cognito's RS256 tokens, hence a cookie of our own.
+#
+# Value: ``{payload}.{signature}``. payload is base64url (no padding) of compact
+# JSON ``{"exp": <epoch s>, "all": <bool>, "atlases": {atlas: [roles]}}``;
+# signature is hex HMAC-SHA256 of the payload text under the member cookie
+# key. Both parts use only cookie-safe characters, so the value is never
+# quoted. Roles are per atlas (not just "member") so named groups can follow.
+# The function's reader is ``memberMayRead`` in viewer_request.js; keep them in
+# step.
+
+MEMBER_COOKIE = 'atlas_member'
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode('ascii').rstrip('=')
+
+
+def _b64url_decode(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + '=' * (-len(text) % 4))
+
+
+def member_cookie_payload(groups, expires) -> dict:
+    groups = list(groups or ())
+    return {
+        'exp': int(expires),
+        'all': SCS_ADMIN_GROUP in groups,
+        'atlases': {atlas: sorted(roles(groups, atlas)) for atlas in private_atlases(groups)},
+    }
+
+
+def _member_signature(payload_text: str, key: str) -> str:
+    return hmac.new(key.encode('utf-8'), payload_text.encode('ascii'), 'sha256').hexdigest()
+
+
+def member_cookie_value(groups, expires, key: str) -> str:
+    """The cookie for a user with ``groups``, valid until ``expires``."""
+    payload = member_cookie_payload(groups, expires)
+    text = _b64url(json.dumps(payload, separators=(',', ':'), sort_keys=True).encode('utf-8'))
+    return f'{text}.{_member_signature(text, key)}'
+
+
+def read_member_cookie(value, key: str, now: float):
+    """The payload of a valid, unexpired cookie, else None. Mirrors the function."""
+    text, sep, signature = (value or '').partition('.')
+    if not sep or not key or not hmac.compare_digest(_member_signature(text, key), signature):
+        return None
+    try:
+        payload = json.loads(_b64url_decode(text))
+    except ValueError:
+        return None
+    if not isinstance(payload, dict) or not payload.get('exp', 0) > now:
+        return None
+    return payload
+
+
+def member_may_read(payload, atlas: str, tier: str = INTERNAL) -> bool:
+    """Whether a cookie payload may read ``atlas``'s files of ``tier``."""
+    if not payload:
+        return False
+    if payload.get('all'):
+        return True
+    return tier in ((payload.get('atlases') or {}).get(atlas) or [])

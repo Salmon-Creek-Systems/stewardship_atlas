@@ -1,6 +1,9 @@
 # Versions and Access: Design
 
-**Status:** design only, 2026-12-18. Nothing built. This replaces the
+**Status (2026-12-18):** in progress. SQL (step 2) is live. The member cookie,
+the router (`viewer_request.js` rule 9), publish's KeyValueStore entries
+(`member_routes.py`) and the STAC links are written and tested, not deployed:
+they wait on the CDK step. This replaces the
 three-tier visibility model (public / internal / admin) with two tiers, and
 makes a published version usable at every tier. Simplified on purpose; this is
 not an implementation spec.
@@ -143,6 +146,12 @@ flowchart LR
   in this work is undone to get there.
 - **Staging is unchanged** for now (its own behavior and signed cookies). It
   could later use the member cookie, leaving one auth mechanism.
+- **Rollback** (`set_current_version`) copies the chosen version's entries to
+  `current`; a version published before this work has none, so `current`'s
+  private part is emptied.
+- **Limit accepted:** `{atlas}/layers` (for stamped URLs) maps a layer name to
+  its tier today, so if a layer's access changed between versions, its older
+  stamps route by today's tier.
 
 Copies per file:
 

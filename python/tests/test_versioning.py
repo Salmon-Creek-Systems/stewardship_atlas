@@ -338,6 +338,39 @@ class TestPublishNewVersion(unittest.TestCase):
         self.assertEqual(pointer['version'], 'v1',
                          'the previous version stays live')
 
+    # -- member routes (versions_and_access_design.md) -------------------
+
+    def test_member_routes_are_written_version_then_current_then_mirror(self):
+        """The version's entries name only archived objects, so they go with the
+        documents; current's make the private part live, so they go just
+        before the mirror and pointer move."""
+        order = []
+        real_mirror = atlas_store.publish_public_outlets
+
+        def write_entries(entries):
+            order.append('current' if any('/current/' in k for k in entries) else 'version')
+            return {'status': 'ok', 'keys': len(entries)}
+
+        def mirror(*args, **kwargs):
+            order.append('mirror')
+            return real_mirror(*args, **kwargs)
+
+        with mock.patch('member_routes.write_entries', side_effect=write_entries), \
+                mock.patch('atlas_store.publish_public_outlets', side_effect=mirror):
+            _, result = self.publish()
+        self.assertEqual(order, ['version', 'current', 'mirror'])
+        self.assertEqual(result['member_routes']['current']['status'], 'ok')
+
+    def test_a_failed_member_route_write_leaves_the_previous_version_live(self):
+        config = make_atlas(self.root)
+        publish_new_version(config, version='v1', client=self.client)
+        with mock.patch('member_routes.write_entries',
+                        side_effect=RuntimeError('store unreachable')):
+            with self.assertRaises(RuntimeError):
+                publish_new_version(config, version='v2', client=self.client)
+        pointer = atlas_store.get_json(OUT, 'testatlas/current.json', client=self.client)
+        self.assertEqual(pointer['version'], 'v1')
+
     # -- reuse ------------------------------------------------------------
 
     def test_a_second_publish_with_no_changes_uploads_no_new_objects(self):

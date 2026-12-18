@@ -76,9 +76,26 @@ def handler(event, context):
 VIEWER_REQUEST_SOURCE = Path(__file__).parent / "functions" / "viewer_request.js"
 
 
-def viewer_request_code(domain_name: str) -> str:
-    """The function source for one distribution; no domain turns host redirects off."""
-    return VIEWER_REQUEST_SOURCE.read_text().replace("__ATLAS_DOMAIN__", domain_name or "")
+# CloudFront Functions' code limit.
+FUNCTION_CODE_LIMIT = 10 * 1024
+
+
+def viewer_request_code(domain_name: str, private_origin_id: str = "") -> str:
+    """The function source for one distribution.
+
+    No domain turns host redirects off; no private origin id turns off serving
+    published versions' private parts. Whole-line comments are dropped, which
+    keeps the commented source under CloudFront's 10 KB limit.
+    """
+    source = (VIEWER_REQUEST_SOURCE.read_text()
+              .replace("__ATLAS_DOMAIN__", domain_name or "")
+              .replace("__PRIVATE_ORIGIN_ID__", private_origin_id or ""))
+    code = "\n".join(line for line in source.splitlines()
+                     if not line.lstrip().startswith("//"))
+    if len(code.encode("utf-8")) > FUNCTION_CODE_LIMIT:
+        raise ValueError(f"viewer function is {len(code.encode())} bytes, over "
+                         f"CloudFront's {FUNCTION_CODE_LIMIT}")
+    return code
 
 # The box publishes into the read path. Imported by ARN rather than wired as a
 # cross-stack reference: the role belongs to AtlasEmailPhotoStack, and an export

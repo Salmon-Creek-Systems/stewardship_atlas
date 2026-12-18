@@ -9,13 +9,15 @@ The rules are in atlas_auth (pure); this wires them into FastAPI and Cognito.
 * ``/auth/login`` -> Cognito hosted UI -> ``/auth/callback`` sets the ID-token
   cookie (``Path=/api``) and one set of CloudFront cookies per atlas the user
   belongs to (``Path=/{atlas}/``; scs-admin gets one set at ``Path=/`` for
-  every atlas), all expiring with the token (1 day).
+  every atlas), and the member cookie (``Path=/``) the viewer function reads
+  for published private files, all expiring with the token (1 day).
 * ``/auth/logout`` clears them and ends the Cognito session; ``/me`` says who
   you are.
 
 Environment (set by the CDK stack; the secrets by lambda_env at cold start):
     USER_POOL_ID, USER_POOL_CLIENT_ID, COGNITO_DOMAIN, ATLAS_PUBLIC_HOST,
-    CLOUDFRONT_KEY_PAIR_ID, ATLAS_CLOUDFRONT_PRIVATE_KEY, ATLAS_SERVICE_TOKEN,
+    CLOUDFRONT_KEY_PAIR_ID, ATLAS_CLOUDFRONT_PRIVATE_KEY, ATLAS_MEMBER_COOKIE_KEY,
+    ATLAS_SERVICE_TOKEN,
     ATLAS_ORIGIN_TOKEN(_SECRET), AWS_REGION. ``ATLAS_AUTH=off`` disables role
     enforcement: tests only.
 
@@ -299,6 +301,16 @@ async def auth_callback(request: Request, code: str = None, state: str = None,
                 atlas_name, _env('ATLAS_PUBLIC_HOST'), key_pair_id, private_key, claims['exp'])
             for name, value in cookies.items():
                 _cookie(response, name, value, path, max_age)
+    # The member cookie: the viewer function's check for a published
+    # version's private files (atlas_auth.member_cookie_value).
+    member_key = _env('ATLAS_MEMBER_COOKIE_KEY')
+    if member_key:
+        _cookie(response, atlas_auth.MEMBER_COOKIE,
+                atlas_auth.member_cookie_value(atlas_auth.token_groups(claims), claims['exp'],
+                                               member_key),
+                '/', max_age)
+    else:
+        logger.error("auth: no member cookie key; published private files will need a login")
     logger.info(f"auth: login {claims.get('cognito:username')} -> {[p for _, p in scopes]}")
     return response
 
@@ -314,6 +326,7 @@ async def auth_logout(request: Request):
     response = RedirectResponse(f"https://{_env('COGNITO_DOMAIN')}/logout?{query}",
                                 status_code=302)
     response.delete_cookie(atlas_auth.SESSION_COOKIE, path=API_PATH)
+    response.delete_cookie(atlas_auth.MEMBER_COOKIE, path='/')
     paths = ['/'] + [f'/{atlas_name}/' for atlas_name in sorted(atlases)]
     for path in paths:
         for name in ('CloudFront-Policy', 'CloudFront-Signature', 'CloudFront-Key-Pair-Id'):

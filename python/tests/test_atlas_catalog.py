@@ -596,23 +596,21 @@ def test_public_layers_get_an_https_primary_href(tmp_path):
     assert AC.ALTERNATE_EXTENSION in _item(client, 'hydrants', V1)['stac_extensions']
 
 
-def test_protected_layers_keep_an_s3_primary_href(tmp_path):
-    """A protected layer has no HTTPS reader until Phase 4.
-
-    Naming a CloudFront URL that 403s would be less honest than naming the
-    bucket, and it would let a reader believe the tier split had been crossed.
-    """
+def test_protected_layers_get_an_https_href_for_members(tmp_path):
+    """A private layer's primary href is its stamped CloudFront URL, which the
+    viewer function serves to members from the private bucket
+    (versions_and_access_design.md); the bucket address stays as alternate.s3."""
     client = FakeS3()
     config = _cloud_config(tmp_path)
     _publish(config, client, _make_staging(tmp_path), V1)
 
     # hydrants is shareable -> public; roads has no tier -> internal
     roads = _item(client, 'roads', V1)
-    assert roads['assets']['data']['href'] == \
+    asset = roads['assets']['data']
+    assert asset['href'] == f'{CDN}/scvfd/layers/roads/{V1}/roads.geojson'
+    # The data itself stays in the private bucket.
+    assert asset['alternate']['s3']['href'] == \
         f's3://{PRIV}/scvfd/layers/roads/{V1}/roads.geojson'
-    # The catalog document itself is served from CloudFront whatever the tier;
-    # what must never appear there is a public URL for the *data*.
-    assert 'cdn.example.org' not in json.dumps(roads['assets'])
 
 
 def test_hrefs_are_written_with_no_cloud_block_at_all(tmp_path):
@@ -724,8 +722,14 @@ def test_outlets_are_catalogued_beside_layers(tmp_path):
     assert sorted(summary['written_outlets']) == ['console', 'webmap']
     item = _item(client, 'webmap', V1)
     assert item['properties'][F.PREFIX_PROP] == f'scvfd/outlets/webmap/{V1}'
+    # The outlet's URL in this version; the archive address as alternate.s3.
     assert item['assets']['index']['href'] == \
+        f'{CDN}/scvfd/{V1}/outlets/webmap/index.html'
+    assert item['assets']['index']['alternate']['s3']['href'] == \
         f's3://{PRIV}/scvfd/outlets/webmap/{V1}/index.html'
+    console = _item(client, 'console', V1)
+    assert console['assets']['index']['href'] == \
+        f'{CDN}/scvfd/{V1}/outlets/console/public/index.html'
 
 
 def test_an_outlet_item_records_its_layer_lineage(tmp_path):

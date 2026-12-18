@@ -128,6 +128,13 @@ def publish_new_version(config, version=None, *, client=None, source=None):
     logger.info(f"STAC documents: {len(documents)} written to "
                 f"s3://{catalog_bucket}/{atlas_store.catalog_prefix(config['name'])}/")
 
+    # The version's private part: where members find it (member_routes). With
+    # the documents, because like them these entries only name archived objects.
+    import member_routes
+    routes_version, routes_current = member_routes.plan(config, version, catalog_summary)
+    member_push = member_routes.write_entries(routes_version)
+    logger.info(f"Member routes ({version}): {member_push}")
+
     # The site catalog lists every atlas's root, so it follows the root.
     # Rebuilt from a listing, and it never fails the publish (#224).
     import federation_sources
@@ -147,6 +154,8 @@ def publish_new_version(config, version=None, *, client=None, source=None):
     # 5. The serving mirror and the pointer that makes this version current.
     #    Last, because until it moves the previous version is still the one
     #    being served — which is the safe outcome of any failure above.
+    member_current = member_routes.write_entries(routes_current)
+    logger.info(f"Member routes (current): {member_current}")
     push = atlas_store.publish_public_outlets(
         config, staging_path, version, client=client)
     logger.info(f"S3 outlet publish: {push}")
@@ -162,6 +171,7 @@ def publish_new_version(config, version=None, *, client=None, source=None):
         'layers': layer_push,
         'outlet_archive': outlet_push,
         'version_copy': version_copy,
+        'member_routes': {'version': member_push, 'current': member_current},
         'site_catalog': site,
         'published': push,
     }
@@ -271,6 +281,9 @@ def set_current_version(config, version=None, client=None) -> dict:
         raise ValueError(f"version {version} has no catalog to serve from")
 
     logger.info(f"Serving {config['name']} version {version}")
+    import member_routes
+    routes = member_routes.current_from_version(config['name'], version)
+    logger.info(f"Member routes (current <- {version}): {routes}")
     return atlas_store.serve_version(config, version, items, client=client)
 
 

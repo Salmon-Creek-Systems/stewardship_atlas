@@ -316,6 +316,7 @@ def fold_provenance_into_attribution(attribution: Dict[str, Any],
 # reusable across versions); `version` carries the predecessor/successor chain.
 FILE_EXTENSION = "https://stac-extensions.github.io/file/v2.1.0/schema.json"
 VERSION_EXTENSION = "https://stac-extensions.github.io/version/v1.2.0/schema.json"
+ALTERNATE_EXTENSION = "https://stac-extensions.github.io/alternate-assets/v1.2.0/schema.json"
 
 
 def utc_now_iso() -> str:
@@ -644,6 +645,7 @@ def content_checksum(file_hashes: Dict[str, str]) -> str:
 
 def build_outlet_item(atlas_id: str, outlet_name: str, version: str,
                       bbox: Dict[str, float], *, entry_href: str, prefix: str,
+                      entry_s3: str = '',
                       access: Optional[List[str]] = None,
                       checksum: Optional[str] = None,
                       entry_size: Optional[int] = None,
@@ -667,6 +669,9 @@ def build_outlet_item(atlas_id: str, outlet_name: str, version: str,
     """
     assets = {'index': stac_asset(entry_href, roles=['outlet', 'entry'],
                                   title=title or outlet_name, size=entry_size)}
+    if entry_s3:
+        # Where the entry's bytes permanently live; server-side readers use it.
+        assets['index']['alternate'] = {'s3': {'href': entry_s3}}
     props: Dict[str, Any] = {
         ITEM_TYPE_PROP: 'outlet',
         PREFIX_PROP: prefix,
@@ -676,10 +681,13 @@ def build_outlet_item(atlas_id: str, outlet_name: str, version: str,
         props[CONTENT_CHECKSUM_PROP] = checksum
     if file_count is not None:
         props['atlas:file_count'] = file_count
-    return build_layer_item(
+    item = build_layer_item(
         atlas_id, outlet_name, version, bbox, assets,
         datetime_iso=datetime_iso, catalog_base_url=catalog_base_url,
         properties=props, derived_from=derived_from)
+    if entry_s3:
+        item['stac_extensions'].append(ALTERNATE_EXTENSION)
+    return item
 
 
 def item_content_checksum(item: Dict[str, Any]) -> Optional[str]:
@@ -911,6 +919,7 @@ def build_atlas_catalog(atlas_id: str, atlas_description: str,
             item = build_outlet_item(
                 atlas_id, name, version, bbox,
                 entry_href=spec['entry_href'],
+                entry_s3=spec.get('entry_s3', ''),
                 prefix=spec.get('prefix', ''),
                 access=spec.get('access'),
                 checksum=spec.get('checksum'),

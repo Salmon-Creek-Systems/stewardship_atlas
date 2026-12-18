@@ -430,16 +430,19 @@ def catalog_documents(built: dict, atlas_name: str, version: str) -> dict:
 def build_outlet_assets(config: dict, outlet_specs: dict, version: str) -> dict:
     """Turn scanned outlet directories into the spec `build_atlas_catalog` wants.
 
-    The entry href names the **archive** — `s3://{private}/…` — rather than a
-    public URL. The archive is where this version's copy of the outlet actually
-    and permanently lives; the public URL belongs to whichever version is
-    current, and baking "current" into an immutable Item would make it a lie
-    the moment the next publish lands. `current.json` is what answers that.
+    The entry href is the outlet's URL **in this version**,
+    `{host}/{atlas}/{version}/outlets/{name}/{entry}`: immutable like the Item,
+    so it never goes stale the way a `current/` URL would. A public outlet is
+    served there from the version copy; a private one by the viewer function,
+    from the archive, to members (versions_and_access_design.md). The archive
+    address, where the bytes permanently live, is kept as `entry_s3`, which the
+    Item records as its `alternate.s3`.
     """
     import atlas_store
 
     settings = atlas_store.cloud_settings(config)
     private = settings.get('private_bucket') or ''
+    base_url = settings['public_base_url']
     assets = config.get('assets') or {}
     atlas_name = config['name']
 
@@ -449,8 +452,9 @@ def build_outlet_assets(config: dict, outlet_specs: dict, version: str) -> dict:
         prefix = atlas_store.outlet_prefix(atlas_name, name, version)
         entry = spec['entry']
         out[name] = {
-            'entry_href': (f's3://{private}/{prefix}/{entry}' if private
-                           else f'{prefix}/{entry}'),
+            'entry_href': (f"{base_url}/{atlas_store.version_prefix(atlas_name, version)}"
+                           f"/outlets/{name}/{entry}"),
+            'entry_s3': f's3://{private}/{prefix}/{entry}' if private else '',
             'prefix': prefix,
             'access': atlas_store.normalize_access(asset.get('access')),
             'checksum': spec['checksum'],
@@ -623,14 +627,12 @@ def set_layer_hrefs(built: dict, config: dict, version: str) -> int:
     that does not exist. The premise is gone — the push now raises and takes
     the publish with it, so the catalog cannot outlive the objects it names.
 
-    Primary href by tier:
-
-    * **public** — the CloudFront URL. A public layer has a reader, and an
-      HTTPS href is the one thing a STAC client, a browser and a webmap can
-      all use.
-    * **protected** — the `s3://` URI. These have no HTTPS reader until the
-      Phase 4 authenticated path exists, and naming a URL that 403s would be
-      less honest than naming the bucket.
+    The primary href is the CloudFront URL of the stamped key, whatever the
+    tier: an HTTPS href is the one thing a STAC client, a browser and a webmap
+    can all use. A public layer's is served from the outlets bucket to anyone;
+    a private layer's by the viewer function, from the private bucket, to the
+    atlas's members (versions_and_access_design.md). The `s3://` URI is kept
+    as `alternate.s3`, which server-side readers use.
 
     The previous relative href is kept as a `local` alternate rather than
     dropped: it is how the box resolves a layer from its own disk, and what an
@@ -655,13 +657,12 @@ def set_layer_hrefs(built: dict, config: dict, version: str) -> int:
         bucket = atlas_store.layer_bucket(access, settings)
         if not bucket:
             continue
-        public = bucket == settings['outlets_bucket']
         for asset in item.get('assets', {}).values():
             local_href = asset.get('href')
             filename = Path(local_href).name
             key = atlas_store.layer_key(atlas_name, layer_name, version, filename)
             s3_uri = f's3://{bucket}/{key}'
-            asset['href'] = f'{base_url}/{key}' if public else s3_uri
+            asset['href'] = f'{base_url}/{key}'
             alternate = asset.setdefault('alternate', {})
             alternate['s3'] = {'href': s3_uri}
             if local_href:

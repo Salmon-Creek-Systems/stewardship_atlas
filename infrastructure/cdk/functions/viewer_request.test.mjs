@@ -4,12 +4,36 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import crypto from 'node:crypto';
 
 const SOURCE = readFileSync(new URL('./viewer_request.js', import.meta.url), 'utf8');
 
+function fakeCf(store) {
+    const cf = {
+        selected: null,
+        kvs: () => ({
+            get: async (key) => {
+                if (!(key in store)) throw new Error('KeyNotFound');
+                return store[key];
+            },
+        }),
+        selectRequestOriginById: (id) => { cf.selected = id; },
+    };
+    return cf;
+}
+
+// The function's ES imports ('cloudfront', 'crypto') become parameters: a fake
+// cf (KeyValueStore + origin selection) and node's crypto.
+function compile(domain, originId) {
+    const src = SOURCE.replaceAll('__ATLAS_DOMAIN__', domain)
+        .replaceAll('__PRIVATE_ORIGIN_ID__', originId)
+        .replace(/^import .*$/gm, '');
+    return new Function('cf', 'crypto', src + '\nreturn { rewrite, handler };');
+}
+
+// The URL rules (1-8), synchronous.
 function load(domain) {
-    const src = SOURCE.replaceAll('__ATLAS_DOMAIN__', domain);
-    return new Function(src + '\nreturn handler;')();
+    return compile(domain, '')(fakeCf({}), crypto).rewrite;
 }
 
 function event(uri, { host = 'fireatlas.org', query = {} } = {}) {
@@ -162,4 +186,117 @@ test('multi-valued and flag query parameters survive a redirect', () => {
     e.request.querystring = { a: { value: '1', multiValue: [{ value: '1' }, { value: '2' }] },
                               embed: { value: '' } };
     assert.equal(location(prod(e)), '/kennedy/current/x/?a=1&a=2&embed');
+});
+
+
+// --- 9. A published version's private part ----------------------------------
+
+const KEY = 'test-member-key';
+// From python: atlas_auth.member_cookie_value(groups, 4102444800, KEY).
+const SCVFD_MEMBER = 'eyJhbGwiOmZhbHNlLCJhdGxhc2VzIjp7InNjdmZkIjpbImludGVybmFsIl0sIndlc3Rwb3J0IjpbImFkbWluIiwiaW50ZXJuYWwiXX0sImV4cCI6NDEwMjQ0NDgwMH0.0a1de48c7736462150f5c8b21359a313815822dc8851a0222d0cc8124689921a';
+const SCS_ADMIN = 'eyJhbGwiOnRydWUsImF0bGFzZXMiOnt9LCJleHAiOjQxMDI0NDQ4MDB9.b119d2ad3c305d85cb94adee9c11c57c65fa41dbdba7703f9fda342a46999630';
+const EXPIRED = 'eyJhbGwiOmZhbHNlLCJhdGxhc2VzIjp7InNjdmZkIjpbImludGVybmFsIl19LCJleHAiOjEwMDB9.0d577564a2e2ee671c74a8f474068de51e7db6cf62c59b27c7d298fbb38ffa70';
+
+const V = '2026-12-18_10-00-00';
+const STORE = {
+    _member_cookie_key: KEY,
+    [`scvfd/${V}/outlets`]: JSON.stringify({ private_webmap: '2026-12-01_09-00-00',
+                                             'console/internal': V }),
+    [`scvfd/${V}/layers`]: JSON.stringify({ private_notes: '2026-11-20_08-00-00' }),
+    'scvfd/current/outlets': JSON.stringify({ private_webmap: '2026-12-01_09-00-00' }),
+    'scvfd/layers': JSON.stringify({ private_notes: 'internal' }),
+};
+
+function routed(uri, { cookie, store = STORE, originId = 'private' } = {}) {
+    const cf = fakeCf(store);
+    const { handler } = compile('fireatlas.org', originId)(cf, crypto);
+    const e = event(uri);
+    e.request.cookies = cookie ? { atlas_member: { value: cookie } } : {};
+    return handler(e).then((r) => ({ r, origin: cf.selected }));
+}
+
+test('a public file of a version is untouched', async () => {
+    const { r, origin } = await routed(`/scvfd/${V}/outlets/webmap/`, { cookie: SCVFD_MEMBER });
+    assert.equal(r.uri, `/scvfd/${V}/outlets/webmap/index.html`);
+    assert.equal(origin, null);
+});
+
+test('a private outlet goes to its archive key for a member', async () => {
+    const { r, origin } = await routed(`/scvfd/${V}/outlets/private_webmap/`, { cookie: SCVFD_MEMBER });
+    assert.equal(r.uri, '/scvfd/outlets/private_webmap/2026-12-01_09-00-00/index.html');
+    assert.equal(origin, 'private');
+});
+
+test('current is routed like a version', async () => {
+    const { r } = await routed('/scvfd/current/outlets/private_webmap/js/webmap.js', { cookie: SCVFD_MEMBER });
+    assert.equal(r.uri, '/scvfd/outlets/private_webmap/2026-12-01_09-00-00/js/webmap.js');
+});
+
+test('the members console inside the public console outlet is routed', async () => {
+    const { r } = await routed(`/scvfd/${V}/outlets/console/internal/`, { cookie: SCVFD_MEMBER });
+    assert.equal(r.uri, `/scvfd/outlets/console/${V}/internal/index.html`);
+    // The public variant beside it is not.
+    const pub = await routed(`/scvfd/${V}/outlets/console/public/`, { cookie: SCVFD_MEMBER });
+    assert.equal(pub.r.uri, `/scvfd/${V}/outlets/console/public/index.html`);
+    assert.equal(pub.origin, null);
+});
+
+test('a private layer of a version goes to its archive key', async () => {
+    const { r } = await routed(`/scvfd/${V}/layers/private_notes/private_notes.geojson`, { cookie: SCVFD_MEMBER });
+    assert.equal(r.uri, '/scvfd/layers/private_notes/2026-11-20_08-00-00/private_notes.geojson');
+});
+
+test('a stamped private layer URL (as STAC names it) is served in place', async () => {
+    const uri = '/scvfd/layers/private_notes/2026-11-20_08-00-00/private_notes.geojson';
+    const { r, origin } = await routed(uri, { cookie: SCVFD_MEMBER });
+    assert.equal(r.uri, uri);
+    assert.equal(origin, 'private');
+    // A public layer's stamped URL stays on the public bucket.
+    const pub = await routed('/scvfd/layers/roads/2026-11-20_08-00-00/roads.geojson', { cookie: SCVFD_MEMBER });
+    assert.equal(pub.origin, null);
+});
+
+test('no cookie, an expired one, a forged one or another atlas: refused', async () => {
+    const uri = `/scvfd/${V}/outlets/private_webmap/`;
+    const forged = SCVFD_MEMBER.slice(0, -1) + (SCVFD_MEMBER.endsWith('a') ? 'b' : 'a');
+    for (const cookie of [undefined, EXPIRED, forged, 'garbage']) {
+        const { r, origin } = await routed(uri, { cookie });
+        assert.equal(r.uri, '/_member_required', String(cookie));
+        assert.equal(origin, 'private');   // its 403 brings up the login page
+    }
+    // SCVFD_MEMBER names scvfd and westport; kennedy is refused.
+    const other = { ...STORE, [`kennedy/${V}/outlets`]: JSON.stringify({ private_webmap: V }) };
+    const { r } = await routed(`/kennedy/${V}/outlets/private_webmap/`, { cookie: SCVFD_MEMBER, store: other });
+    assert.equal(r.uri, '/_member_required');
+});
+
+test('scs-admin reads every atlas', async () => {
+    const { r } = await routed(`/scvfd/${V}/outlets/private_webmap/`, { cookie: SCS_ADMIN });
+    assert.equal(r.uri, '/scvfd/outlets/private_webmap/2026-12-01_09-00-00/index.html');
+});
+
+test('no member key in the store refuses even a valid cookie', async () => {
+    const { _member_cookie_key, ...store } = STORE;
+    const { r } = await routed(`/scvfd/${V}/outlets/private_webmap/`, { cookie: SCVFD_MEMBER, store });
+    assert.equal(r.uri, '/_member_required');
+});
+
+test('staging and reserved paths are never routed', async () => {
+    const store = { ...STORE, 'scvfd/staging/outlets': JSON.stringify({ private_webmap: V }) };
+    const { r, origin } = await routed('/scvfd/staging/outlets/private_webmap/', { store });
+    assert.equal(r.uri, '/scvfd/staging/outlets/private_webmap/index.html');
+    assert.equal(origin, null);
+    const local = await routed('/local/js/shared_utils.js');
+    assert.equal(local.origin, null);
+});
+
+test('with no private origin configured, nothing is routed', async () => {
+    const { r, origin } = await routed(`/scvfd/${V}/outlets/private_webmap/`, { originId: '' });
+    assert.equal(r.uri, `/scvfd/${V}/outlets/private_webmap/index.html`);
+    assert.equal(origin, null);
+});
+
+test('responses from the URL rules pass through the handler unchanged', async () => {
+    const { r } = await routed('/scvfd');
+    assert.equal(r.statusCode, 302);
 });

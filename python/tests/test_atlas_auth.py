@@ -398,3 +398,52 @@ class TestEnforcement(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestMemberCookie(unittest.TestCase):
+    KEY = 'k' * 32
+
+    def value(self, groups, expires=None):
+        return atlas_auth.member_cookie_value(groups, expires or time.time() + 3600, self.KEY)
+
+    def test_round_trip_roles_per_atlas(self):
+        payload = atlas_auth.read_member_cookie(
+            self.value(['scvfd-admin', 'westport-internal']), self.KEY, time.time())
+        self.assertEqual(payload['atlases'], {'scvfd': [ADMIN, INTERNAL], 'westport': [INTERNAL]})
+        self.assertFalse(payload['all'])
+        self.assertTrue(atlas_auth.member_may_read(payload, 'scvfd'))
+        self.assertTrue(atlas_auth.member_may_read(payload, 'westport'))
+        self.assertFalse(atlas_auth.member_may_read(payload, 'kennedy'))
+
+    def test_scs_admin_reads_every_atlas(self):
+        payload = atlas_auth.read_member_cookie(self.value(['scs-admin']), self.KEY, time.time())
+        self.assertTrue(atlas_auth.member_may_read(payload, 'made_yesterday'))
+
+    def test_cookie_safe_characters(self):
+        # Starlette quotes a value with characters outside SimpleCookie's legal
+        # set, and the function would then see the quotes.
+        value = self.value(['scvfd-admin', 'westport-internal', 'scs-admin'])
+        self.assertRegex(value, r'^[A-Za-z0-9_\-]+\.[0-9a-f]{64}$')
+
+    def test_expired_refused(self):
+        value = self.value(['scvfd-internal'], expires=time.time() - 1)
+        self.assertIsNone(atlas_auth.read_member_cookie(value, self.KEY, time.time()))
+
+    def test_wrong_key_refused(self):
+        value = self.value(['scvfd-internal'])
+        self.assertIsNone(atlas_auth.read_member_cookie(value, 'other-key', time.time()))
+
+    def test_tampered_payload_refused(self):
+        text, _, sig = self.value(['westport-internal']).partition('.')
+        forged = atlas_auth._b64url(json.dumps(
+            {'exp': time.time() + 3600, 'all': True, 'atlases': {}}).encode())
+        self.assertIsNone(atlas_auth.read_member_cookie(f'{forged}.{sig}', self.KEY, time.time()))
+
+    def test_garbage_refused(self):
+        for value in (None, '', 'abc', 'abc.def', '.'):
+            self.assertIsNone(atlas_auth.read_member_cookie(value, self.KEY, time.time()))
+        self.assertFalse(atlas_auth.member_may_read(None, 'scvfd'))
+
+    def test_no_groups_reads_nothing(self):
+        payload = atlas_auth.read_member_cookie(self.value([]), self.KEY, time.time())
+        self.assertFalse(atlas_auth.member_may_read(payload, 'scvfd'))

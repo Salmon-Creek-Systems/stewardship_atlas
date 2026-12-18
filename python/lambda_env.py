@@ -68,6 +68,7 @@ def prepare(environ=None, secret=_secret, image_duckdb_home=IMAGE_DUCKDB_HOME):
     # token. Without them, private-page cookies and email ingest stop working;
     # everything else carries on.
     for secret_env, target in (('ATLAS_CLOUDFRONT_KEY_SECRET', 'ATLAS_CLOUDFRONT_PRIVATE_KEY'),
+                               ('ATLAS_MEMBER_COOKIE_KEY_SECRET', 'ATLAS_MEMBER_COOKIE_KEY'),
                                ('ATLAS_SERVICE_TOKEN_SECRET', 'ATLAS_SERVICE_TOKEN'),
                                ('ATLAS_ORIGIN_TOKEN_SECRET', 'ATLAS_ORIGIN_TOKEN')):
         name = env.get(secret_env)
