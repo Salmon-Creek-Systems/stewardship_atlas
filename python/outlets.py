@@ -495,6 +495,13 @@ def webmap_json(config, name, sprite_json=None, edit_layer=None):
             if ml.get('source') in hidden_layers_set:
                 ml.setdefault('layout', {})['visibility'] = 'none'
 
+    # Layers covered by a vector_tiles outlet this outlet names in in_outlets
+    # are drawn from its PMTiles instead of their GeoJSON (map_style.tiled_layers).
+    tiled = map_style.tiled_layers(config['assets'], name)
+    if tiled:
+        switched = map_style.apply_tiles(map_sources, [map_layers, dynamic_layers], tiled)
+        logger.info(f"{name}: drawing {sorted(switched)} from vector tiles")
+
     map_config['style']['sources'] = map_sources
     map_config['style']['layers'] = map_layers
 
@@ -3295,6 +3302,31 @@ def outlet_biochar_webedit(config: dict, name: str):
     return out_dir / 'index.html'
 
 
+def outlet_map_style_json(config, name):
+    """A map's style as JSON, for a page outside the atlas to load (the /create map).
+
+    The same `webmap_json` the webmap uses, so the paint, zoom bands and
+    in_outlets tiles match it, written to `outlets/{name}/style.json`. Its URLs
+    are relative to that file: the loading page resolves them against the
+    file's own URL (resolveStyleUrls in shared_utils.js). No sprite: a page that
+    wants icons should use the webmap itself.
+    """
+    out_dir = versioning.atlas_path(config, "outlets") / name
+    out_dir.mkdir(parents=True, exist_ok=True)
+    data = webmap_json(config, name)
+    style = data['map_config']['style']
+    doc = {
+        'sources': style['sources'],
+        'layers': style['layers'],
+        'legend_targets': data['legend_targets'],
+        'bounds': data['map_config']['bounds'],
+    }
+    out_path = out_dir / 'style.json'
+    with open(out_path, 'w') as f:
+        json.dump(doc, f)
+    return out_path
+
+
 asset_methods = {
     #'outlet_gpkg': outlet_gpkg,
     #'tiff': outlet_tiff,
@@ -3315,4 +3347,5 @@ asset_methods = {
     'stac_catalog': outlet_stac_catalog,
     'biochar_webedit': outlet_biochar_webedit,
     'overlook': overlook.outlet_overlook,
+    'map_style_json': outlet_map_style_json,
 }

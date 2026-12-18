@@ -110,6 +110,78 @@ def unpublishable_map_layers(props: dict, shared_layers: dict) -> list:
     return found
 
 
+# Outlet kinds another outlet may name in `in_outlets`, i.e. read at view time.
+# A consumer decides what to do with each input by its kind, so an unknown kind
+# is refused rather than silently ignored.
+OUTLET_INPUT_KINDS = ('vector_tiles',)
+
+
+def outlet_fetch_type(asset: dict, shared_outlets: dict):
+    """An outlet's fetch_type, from itself or its shared `config_def`."""
+    if asset.get('fetch_type') is not None:
+        return asset['fetch_type']
+    if asset.get('config_def') in shared_outlets:
+        return resolve_shared(shared_outlets, asset['config_def'], 'config_def').get('fetch_type')
+    return None
+
+
+def _is_public(access) -> bool:
+    return bool(access) and 'public' in access
+
+
+def outlet_input_problems(props: dict, shared: dict) -> list:
+    """Every reason the atlas's `in_outlets` don't hold together; [] if none.
+
+    An input must exist and be a kind consumers can read; one consumer may not
+    name two tiles outlets covering the same layer (which file would it draw?);
+    and nothing may be more open than what it is built from (#228): a public
+    outlet reads only public outlets, and a public tiles outlet tiles only
+    public layers, because the tiles carry the layer's data.
+    """
+    layers = props.get('layers') or {}
+    assets = props.get('assets') or {}
+    shared_outlets, shared_layers = shared['outlets'], shared['layers']
+    problems = []
+    for name, asset in assets.items():
+        inputs = asset.get('in_outlets')
+        if not inputs:
+            continue
+        public = _is_public(outlet_access(asset, shared_outlets))
+        covered = {}
+        for input_name in inputs:
+            source = assets.get(input_name)
+            if source is None:
+                problems.append(f"{name} in_outlets references undefined '{input_name}'")
+                continue
+            kind = outlet_fetch_type(source, shared_outlets)
+            if kind not in OUTLET_INPUT_KINDS:
+                problems.append(f"{name} in_outlets names '{input_name}', a {kind} outlet; "
+                                f"only {', '.join(OUTLET_INPUT_KINDS)} can be read")
+                continue
+            if public and not _is_public(outlet_access(source, shared_outlets)):
+                problems.append(f"{name} is public but reads non-public outlet '{input_name}'")
+            for layer in source.get('in_layers') or []:
+                if layer in covered:
+                    problems.append(f"{name}: layer '{layer}' is tiled by both "
+                                    f"'{covered[layer]}' and '{input_name}'")
+                covered[layer] = input_name
+    for name, asset in assets.items():
+        if outlet_fetch_type(asset, shared_outlets) != 'vector_tiles':
+            continue
+        if not _is_public(outlet_access(asset, shared_outlets)):
+            continue
+        for layer_name in asset.get('in_layers') or []:
+            layer = layers.get(layer_name)
+            if layer is None and layer_name in shared_layers:
+                layer = {'layer_def': layer_name}
+            if layer is None:
+                problems.append(f"tiles outlet '{name}' references undefined layer '{layer_name}'")
+                continue
+            if not _is_public(layer_access(layer, shared_layers)):
+                problems.append(f"public tiles outlet '{name}' tiles non-public layer '{layer_name}'")
+    return problems
+
+
 # The API's path on every atlas page's own origin; see infrastructure/api.
 API_PATH = '/api'
 
@@ -157,4 +229,5 @@ def atlas_config_problems(props: dict, shared: dict) -> list:
 
     problems += [f"public map loads a non-public layer: {x}"
                  for x in unpublishable_map_layers(props, shared['layers'])]
+    problems += outlet_input_problems(props, shared)
     return problems

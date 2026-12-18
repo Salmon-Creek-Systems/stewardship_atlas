@@ -70,6 +70,7 @@ LAZY_MATERIALIZER_MODULES = {
     'qgis_gazetteer': 'outlets_qgis_atlas',
     'outlet_game_kit': 'outlets_game_kit',
     'outlet_slides': 'outlets_slides',
+    'vector_tiles': 'outlets_vector_tiles',
     # eddies is lazy for load time, not because it needs the box: it pulls in
     # matplotlib, networkx, rasterio and pyproj, which the API never needs.
     # Its GDAL eddies import osgeo themselves and carry runs_on: box.

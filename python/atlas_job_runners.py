@@ -54,9 +54,62 @@ def run_refresh_layer(job, report):
 
 def run_publish(job, report):
     import versioning
+    if job.get('target') == 'box':
+        # Routed here because the atlas has vector tiles (atlas_jobs.route).
+        _rebuild_stale_tiles(job, report)
     # Publish promotes the staging catalog server-side; only the config is read.
     with _session(job, wanted=asset_inputs.wanted(asset_inputs.publish_inputs())) as session:
         return versioning.publish_new_version(session.config)
+
+
+def stale_tiles_outlets(config, changed_layers, downstream, built):
+    """The vector_tiles outlets a publish must rebuild.
+
+    ``downstream(layers)`` names the tiles outlets downstream of those layers
+    in the asset graph (atlas_dagster.downstream_of_layers); ``built(outlet)``
+    says whether the outlet has every file it should. An outlet never built
+    is rebuilt whatever changed.
+    """
+    stale = set(downstream(changed_layers)) if changed_layers else set()
+    for name, asset in (config.get('assets') or {}).items():
+        fetch_type = (asset.get('config') or {}).get('fetch_type') or asset.get('fetch_type')
+        if fetch_type == 'vector_tiles' and not built(name):
+            stale.add(name)
+    return sorted(stale)
+
+
+def _rebuild_stale_tiles(job, report):
+    """Rebuild the tiles outlets downstream of layers changed since the last
+    publish, in their own session, so the publish that follows promotes them."""
+    import atlas_dagster
+    import delta_provenance
+    import versioning
+    with _session(job) as session:
+        config = session.config
+        tiles = {name: (a.get('config') or {}).get('in_layers') or a.get('in_layers') or []
+                 for name, a in config['assets'].items()
+                 if ((a.get('config') or {}).get('fetch_type') or a.get('fetch_type')) == 'vector_tiles'}
+        tiled_layers = sorted({layer for layers in tiles.values() for layer in layers})
+        changed = delta_provenance.layers_changed_since(
+            versioning.atlas_path(config, 'deltas'),
+            delta_provenance.latest_version(config), tiled_layers)
+        outlets_dir = versioning.atlas_path(config, 'outlets')
+
+        def built(name):
+            return all((outlets_dir / name / f"{layer}.pmtiles").exists() for layer in tiles[name])
+
+        stale = stale_tiles_outlets(
+            config, changed,
+            lambda layers: atlas_dagster.downstream_of_layers(config, layers, {'vector_tiles'}),
+            built)
+        if not stale:
+            report("Vector tiles are up to date")
+            return
+        report(f"Rebuilding vector tiles: {', '.join(stale)} (changed: {', '.join(changed) or 'none'})")
+        result = atlas_dagster.materialize_assets(config, stale)
+        if not result.success:
+            raise RuntimeError(f"rebuilding vector tiles {stale} did not succeed")
+        report("Vector tiles rebuilt")
 
 
 def run_slides(job, report):

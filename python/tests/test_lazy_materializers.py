@@ -64,8 +64,9 @@ def lazy_table():
 
 
 # Modules that need the box as a whole (QGIS; Chromium; the game_kit's PDF
-# stack). Other lazy modules (eddies) are lazy only for load time.
-BOX_ONLY_MODULES = ('outlets_qgis_atlas', 'outlets_game_kit', 'outlets_slides')
+# stack; tippecanoe). Other lazy modules (eddies) are lazy only for load time.
+BOX_ONLY_MODULES = ('outlets_qgis_atlas', 'outlets_game_kit', 'outlets_slides',
+                    'outlets_vector_tiles')  # the tippecanoe binary
 
 
 def box_only_fetch_types():

@@ -252,3 +252,31 @@ def applied_deltas(deltas_root: Path, layers: Optional[List[str]] = None) -> Ite
                 continue
             yield {'layer': layer_dir.name, 'path': path, 'fc': fc,
                    'provenance': read(path, fc)}
+
+
+def layers_changed_since(deltas_root: Path, since_version: Optional[str],
+                         layers: Optional[List[str]] = None) -> List[str]:
+    """Layers with an applied delta written after ``since_version``; all with any if None.
+
+    Reads filenames only: a layer's base delta (an inlet run) can be hundreds
+    of megabytes, and the write time in the name is enough to place a delta
+    before or after a publish. Used by publish to decide which derived files
+    (vector tiles) must be rebuilt so the version is consistent with itself.
+    """
+    since = parse_version(since_version) if since_version else None
+    deltas_root = Path(deltas_root)
+    if not deltas_root.exists():
+        return []
+    changed = []
+    for layer_dir in sorted(p for p in deltas_root.iterdir() if p.is_dir()):
+        if layers is not None and layer_dir.name not in layers:
+            continue
+        work = layer_dir / 'work'
+        if not work.is_dir():
+            continue
+        for path in work.glob('*.geojson'):
+            ts = parse_filename(path)['timestamp']
+            if since is None or (ts is not None and ts > since):
+                changed.append(layer_dir.name)
+                break
+    return changed

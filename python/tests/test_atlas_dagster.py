@@ -255,3 +255,31 @@ def test_materialize_asset_runs_exactly_one_asset(recorders):
 def test_materialize_asset_rejects_unknown_asset(recorders):
     with pytest.raises(ValueError):
         atlas_dagster.materialize_asset(make_config(), 'nope')
+
+
+def make_tiled_config():
+    """make_config plus a vector_tiles outlet over roads that the webmap reads (in_outlets)."""
+    config = make_config()
+    config['assets']['tiles'] = {
+        'type': 'outlet',
+        'config': {'fetch_type': 'vector_tiles', 'in_layers': ['roads']},
+    }
+    config['assets']['webmap']['config']['in_outlets'] = ['tiles']
+    return config
+
+
+def test_in_outlets_is_an_edge():
+    by_key = assets_by_key(atlas_dagster.build_atlas_assets(make_tiled_config()))
+    webmap = by_key[AssetKey(['testatlas', 'webmap'])]
+    deps = webmap.asset_deps[AssetKey(['testatlas', 'webmap'])]
+    assert AssetKey(['testatlas', 'tiles']) in deps
+    tiles = by_key[AssetKey(['testatlas', 'tiles'])]
+    assert tiles.asset_deps[AssetKey(['testatlas', 'tiles'])] == {AssetKey(['testatlas', 'layer_roads'])}
+
+
+def test_downstream_of_layers_finds_tiles_outlets():
+    config = make_tiled_config()
+    assert atlas_dagster.downstream_of_layers(config, ['roads'], {'vector_tiles'}) == ['tiles']
+    # culverts feeds nothing tiled; an unknown layer starts nowhere
+    assert atlas_dagster.downstream_of_layers(config, ['culverts'], {'vector_tiles'}) == []
+    assert atlas_dagster.downstream_of_layers(config, ['nope'], {'vector_tiles'}) == []

@@ -28,6 +28,31 @@
 
 // Shared utilities for webmap and webedit interfaces
 
+// Make a style's relative source URLs absolute, against `baseUrl` (the page,
+// or the style.json the style came from), and register the pmtiles:// protocol
+// when a source needs it. PMTiles range requests need a real URL, and which
+// host that is depends on where the page is served from, so the generator
+// writes them relative (map_style.tile_source). GeoJSON `data` paths are
+// resolved too, so a style loaded from another directory (the /create map)
+// still finds its layers. Modifies and returns `style`.
+let pmtilesProtocolAdded = false;
+function resolveStyleUrls(style, baseUrl) {
+    const isAbsolute = (u) => /^[a-z][a-z0-9+.-]*:\/\//i.test(u);
+    for (const source of Object.values((style && style.sources) || {})) {
+        if (typeof source.url === 'string' && source.url.startsWith('pmtiles://')) {
+            const path = source.url.slice('pmtiles://'.length);
+            if (!isAbsolute(path)) source.url = 'pmtiles://' + new URL(path, baseUrl).href;
+            if (!pmtilesProtocolAdded && typeof pmtiles !== 'undefined') {
+                maplibregl.addProtocol('pmtiles', new pmtiles.Protocol().tile);
+                pmtilesProtocolAdded = true;
+            }
+        } else if (source.type === 'geojson' && typeof source.data === 'string' && !isAbsolute(source.data)) {
+            source.data = new URL(source.data, baseUrl).href;
+        }
+    }
+    return style;
+}
+
 // Make visibility changes apply to a layer's whole `metadata.group`.
 // outlets.py points the legend at a layer's *label* layer (so the legend can
 // show its icon), so without this, unchecking `roads` hides only the road

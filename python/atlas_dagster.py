@@ -75,6 +75,10 @@ def _get_in_layers(asset_entry: Dict) -> List[str]:
     return layers
 
 
+def _get_in_outlets(asset_entry: Dict) -> List[str]:
+    return list(_cfg(asset_entry).get('in_outlets') or [])
+
+
 def _get_out_layer(asset_entry: Dict) -> Optional[str]:
     return _cfg(asset_entry).get('out_layer')
 
@@ -220,6 +224,15 @@ def build_atlas_assets(config: Dict) -> List:
                 deps.append(AssetKey([atlas_slug, producer]))
                 asset_upstream.add(producer)
 
+        # Outlets this one reads at view time (in_outlets, e.g. vector_tiles):
+        # ordering edges, so a cascade rebuilds the input before its reader and
+        # "what is downstream of this layer" includes both.
+        for source in _get_in_outlets(entry):
+            if source == asset_name or source not in assets_cfg or _reachable(source, asset_name):
+                continue
+            deps.append(AssetKey([atlas_slug, source]))
+            asset_upstream.add(source)
+
         upstream[asset_name] = asset_upstream
         result.append(_make_materializer_asset(atlas_slug, asset_name, config, deps))
 
@@ -320,3 +333,37 @@ def materialize_asset(config: Dict, asset_name: str):
 
     instance = _dagster_instance()
     return materialize(assets, selection=[key], instance=instance)
+
+
+def downstream_of_layers(config: Dict, layers: List[str], fetch_types) -> List[str]:
+    """Asset names of the given fetch_types that are downstream of any of `layers`.
+
+    The graph is the one `refresh_layer` cascades over (in_layers and
+    in_outlets edges), so "what depends on this layer" has one answer. A
+    layer with no layer_ asset (eddy- or raster-produced) starts from its
+    producer.
+    """
+    atlas_slug = config['name']
+    assets = build_atlas_assets(config)
+    all_keys = {k for a in assets for k in a.keys}
+    starts = []
+    for layer in layers:
+        key = AssetKey([atlas_slug, f"layer_{layer}"])
+        if key in all_keys:
+            starts.append(key)
+        elif (producer := _find_layer_producer(config, layer)):
+            starts.append(AssetKey([atlas_slug, producer]))
+    wanted = [AssetKey([atlas_slug, name]) for name, entry in config['assets'].items()
+              if _cfg(entry).get('fetch_type') in fetch_types]
+    if not starts or not wanted:
+        return []
+    selection = AssetSelection.keys(*starts).downstream() & AssetSelection.keys(*wanted)
+    return sorted(key.path[-1] for key in selection.resolve(assets))
+
+
+def materialize_assets(config: Dict, asset_names: List[str]):
+    """Materialize exactly these assets, in graph order, as one Dagster run."""
+    atlas_slug = config['name']
+    assets = build_atlas_assets(config)
+    keys = [AssetKey([atlas_slug, name]) for name in asset_names]
+    return materialize(assets, selection=keys, instance=_dagster_instance())

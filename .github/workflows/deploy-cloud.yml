@@ -151,6 +151,8 @@ jobs:
           print('worker ok: qgis', Qgis.QGIS_VERSION, 'gdal', gdal.__version__)
           "
           docker run --rm "$IMAGE" sh -c "goaccess --version | head -1 && command -v gdal2tiles.py"
+          # The vector_tiles outlet: tippecanoe runs and writes a PMTiles archive.
+          docker run --rm "$IMAGE" sh -c 'echo "{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"Point\",\"coordinates\":[-123.8,40.1]}}" > /tmp/p.geojson && tippecanoe --quiet -o /tmp/p.pmtiles -l p -z 10 /tmp/p.geojson && head -c 7 /tmp/p.pmtiles | grep -q PMTiles && echo "tippecanoe ok"'
           docker push "$IMAGE"
           echo "context_flag=-c worker_image_tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 

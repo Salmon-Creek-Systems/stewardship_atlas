@@ -271,5 +271,56 @@
         "asset_type": "outlet",
         "fetch_type": "biochar_webedit",
         "interaction": "interface"
+    },
+    "vector_tiles": {
+        "_comment": "Each in_layers layer as a PMTiles archive (outlets_vector_tiles.py, tippecanoe). A map outlet draws a layer from it by naming this outlet in its in_outlets. Defaults keep zoomed-out tiles light, following the webmap's zoom bands: what a band hides at a zoom is not in that zoom's tiles. An atlas changes one setting with layer_settings (merged key by key).",
+        "runs_on": "box",
+        "asset_type": "outlet",
+        "name": "vector_tiles",
+        "fetch_type": "vector_tiles",
+        "interaction": "interface",
+        "default_layer_settings": {
+            "*": {"maxzoom": 14},
+            "roads": {
+                "minzoom": 8,
+                "attributes": ["class", "name", "vector_width", "show_label"],
+                "filter": ["any",
+                    ["in", "class", "motorway", "trunk", "primary"],
+                    ["all", [">=", "$zoom", 10], ["==", "class", "secondary"]],
+                    ["all", [">=", "$zoom", 12], ["==", "class", "tertiary"]],
+                    ["all", [">=", "$zoom", 13], ["any", ["in", "class", "unclassified", "residential"], ["!has", "class"]]],
+                    [">=", "$zoom", 14]]
+            },
+            "creeks": {
+                "minzoom": 8,
+                "attributes": ["name", "vector_width", "visibilityfilter", "show_label"],
+                "filter": ["any",
+                    [">=", "visibilityfilter", 5000000],
+                    ["all", [">=", "$zoom", 10], [">=", "visibilityfilter", 1000000]],
+                    ["all", [">=", "$zoom", 12], [">=", "visibilityfilter", 250000]],
+                    ["all", [">=", "$zoom", 13], ["any", [">=", "visibilityfilter", 100000], ["!has", "visibilityfilter"]]],
+                    [">=", "$zoom", 14]]
+            },
+            "buildings": {
+                "minzoom": 13,
+                "attributes": ["name"],
+                "drop_densest": true
+            },
+            "parcels": {
+                "minzoom": 12,
+                "shared_borders": true,
+                "no_size_limit": true
+            }
+        },
+        "attribution": {
+            "description": "Vector tiles (PMTiles) of the atlas's layers, for faster maps."
+        }
+    },
+    "map_style_json": {
+        "_comment": "A map's style as style.json for a page outside the atlas (the /create map). Built by webmap_json, so it honours in_layers, in_outlets and the layers' paint like a webmap.",
+        "asset_type": "outlet",
+        "name": "map_style_json",
+        "fetch_type": "map_style_json",
+        "interaction": "interface"
     }
 }

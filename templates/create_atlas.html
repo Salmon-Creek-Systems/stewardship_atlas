@@ -3,9 +3,13 @@
 <head>
     <meta charset="utf-8">
     <title>Create New Atlas</title>
-    <script src='https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js'></script>
+    <script src='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js'></script>
     <script src="https://unpkg.com/terra-draw@1.0.0-beta.0/dist/terra-draw.umd.js"></script>
-    <link href='https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css' rel='stylesheet' />
+    <link href='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css' rel='stylesheet' />
+    <!-- The preview layers: vector tiles (PMTiles) and the webmap's Visibility panel (legend pinned, #230) -->
+    <script src='https://unpkg.com/pmtiles@4/dist/pmtiles.js'></script>
+    <link href='https://www.unpkg.com/@watergis/maplibre-gl-legend@2.0.7/dist/maplibre-gl-legend.css' rel='stylesheet' />
+    <script src="https://www.unpkg.com/@watergis/maplibre-gl-legend@2.0.7/dist/maplibre-gl-legend.umd.js"></script>
     <link href='/local/css/map.css' rel='stylesheet' />
     <link href='/local/css/shared_controls.css' rel='stylesheet' />
     <!-- parseDegreesFormat / validateCoordinates: the webmap's Go to parser -->
@@ -38,6 +42,10 @@
                       font-family: var(--font, 'IBM Plex Sans', Arial, sans-serif); box-sizing: border-box;
                       box-shadow: 0 1px 4px rgba(0,0,0,0.25); margin: 0; }
         @media (max-width: 640px) { #view-panel { width: calc(100vw - 20px); bottom: 24px; } }
+        /* Once the preview layers load, Go to and the basemap move into the Visibility panel. */
+        #view-panel.in-legend { position: static; width: auto; box-shadow: none; border: none;
+                                background: none; padding: 2px 0 6px; }
+        #view-panel.in-legend .subpanel-title { display: none; }
         /* Until /api/me says who you are, only the title and the login check show. */
         #controls.auth-pending > .control-panel:not(.title-panel):not(#auth-panel) { display: none; }
         #auth-panel { font-size: 13px; }
@@ -276,6 +284,8 @@
         container: 'map',
         style: {
             version: 8,
+            // The preview layers' labels (roads, creeks) need a glyph server.
+            glyphs: 'https://fonts.undpgeohub.org/fonts/{fontstack}/{range}.pbf',
             sources: { basemap: TERRAIN_SOURCE },
             layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap' }]
         },
@@ -284,6 +294,57 @@
     });
 
     map.addControl(new maplibregl.NavigationControl(), 'top-left');
+
+    // Preview layers: parcels, roads, creeks and buildings, so the area can be
+    // drawn knowing what is there. They come from the create_preview atlas
+    // (Humboldt and Mendocino counties), whose map_style_json outlet writes the
+    // style the webmap would use, drawing each layer from that atlas's
+    // vector_tiles outlet. Outside those counties the map is just the basemap.
+    // A missing style (create_preview not published) leaves the page as it was.
+    const CREATE_MAP_STYLE_URL = '/create_preview/current/outlets/create_map/style.json';
+    map.on('load', async () => {
+        let doc;
+        try {
+            const resp = await fetch(CREATE_MAP_STYLE_URL, { atlasAuthRedirect: false });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            doc = await resp.json();
+        } catch (e) {
+            console.warn('No preview layers for the create map:', e);
+            return;
+        }
+        resolveStyleUrls(doc, new URL(CREATE_MAP_STYLE_URL, window.location.href).href);
+        // Under anything already drawn or uploaded, over the basemap.
+        const above = map.getStyle().layers.find(l => l.id !== 'basemap-layer');
+        for (const [id, source] of Object.entries(doc.sources)) {
+            if (!map.getSource(id)) map.addSource(id, source);
+        }
+        for (const layer of doc.layers) map.addLayer(layer, above && above.id);
+
+        // The webmap's Visibility panel: one row per layer, toggling its group.
+        installLayerGroupVisibility(map);
+        const legendControl = new MaplibreLegendControl.MaplibreLegendControl(
+            doc.legend_targets, { reverseOrder: false, title: 'Visibility' });
+        map.addControl(legendControl, 'bottom-left');
+
+        // Go to and the basemap picker move in under the title; moving the
+        // node keeps their listeners.
+        const viewPanel = document.getElementById('view-panel');
+        const legendTitle = legendControl.legendContainer &&
+            legendControl.legendContainer.querySelector('.maplibregl-legend-title-label');
+        if (viewPanel && legendTitle) {
+            (legendTitle.nextSibling || legendTitle).after(viewPanel);
+            viewPanel.classList.add('in-legend');
+        }
+        // Collapse toggle, as on the webmap: ▾ collapses, ▸ reopens.
+        if (legendControl.closeButton) {
+            legendControl.closeButton.textContent = '▾';
+            legendControl.closeButton.title = 'Collapse panel';
+        }
+        if (legendControl.legendButton) {
+            legendControl.legendButton.textContent = '▸';
+            legendControl.legendButton.title = 'Expand panel';
+        }
+    });
 
     // Served by the distribution at /create (local/create/index.html); the
     // API is on the same origin.

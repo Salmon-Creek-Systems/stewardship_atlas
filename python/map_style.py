@@ -405,3 +405,71 @@ def legend_hidden(style_layer):
     this has to be honoured where the targets are built.
     """
     return bool(((style_layer.get('metadata') or {}).get('legend') or {}).get('hidden'))
+
+
+# --- Vector tiles (outlets_vector_tiles) ------------------------------------
+#
+# A map outlet draws a layer from tiles when a `vector_tiles` outlet it names
+# in `in_outlets` lists that layer. The layer's own definition says nothing
+# about tiles: whether to use them is each consumer's choice (webedit, which
+# needs whole features, simply names no tiles outlet).
+
+VECTOR_TILES_FETCH_TYPE = 'vector_tiles'
+
+
+def asset_field(asset, key):
+    """A resolved asset's value for `key`: its own top-level key, else its template's."""
+    if asset.get(key) is not None:
+        return asset[key]
+    return (asset.get('config') or {}).get(key)
+
+
+def tiled_layers(assets, outlet_name):
+    """`{layer: tiles outlet}` for the vector_tiles outlets `outlet_name` names in `in_outlets`.
+
+    Raises ValueError for an input that doesn't exist or for two tiles outlets
+    covering one layer; config_checks refuses both before a config is pushed.
+    Inputs of other kinds are not tiles and are ignored here.
+    """
+    found = {}
+    for name in asset_field(assets[outlet_name], 'in_outlets') or []:
+        source = assets.get(name)
+        if source is None:
+            raise ValueError(f"{outlet_name}: in_outlets names '{name}', which is not an asset")
+        if asset_field(source, 'fetch_type') != VECTOR_TILES_FETCH_TYPE:
+            continue
+        for layer in asset_field(source, 'in_layers') or []:
+            if layer in found:
+                raise ValueError(f"{outlet_name}: layer '{layer}' is tiled by both "
+                                 f"'{found[layer]}' and '{name}'")
+            found[layer] = name
+    return found
+
+
+def tile_source(tiles_outlet, layer):
+    """The MapLibre source for one tiled layer, relative to a sibling outlet's directory.
+
+    Made absolute in the browser (resolveStyleUrls in shared_utils.js): PMTiles
+    range requests need a real URL, and its host depends on where the page is
+    served from.
+    """
+    return {'type': 'vector', 'url': f"pmtiles://../{tiles_outlet}/{layer}.pmtiles"}
+
+
+def apply_tiles(sources, layer_lists, tiled):
+    """Point every tiled layer's source at its PMTiles, and its style layers at the source-layer.
+
+    `sources` is the style's sources dict, `layer_lists` the lists of style
+    layers (the style's own and any added later in the page). Only sources
+    already there are changed: a raster or COG layer is never tiled.
+    """
+    switched = set()
+    for layer, tiles_outlet in tiled.items():
+        if (sources.get(layer) or {}).get('type') == 'geojson':
+            sources[layer] = tile_source(tiles_outlet, layer)
+            switched.add(layer)
+    for style_layers in layer_lists:
+        for style_layer in style_layers:
+            if style_layer.get('source') in switched:
+                style_layer['source-layer'] = style_layer['source']
+    return switched

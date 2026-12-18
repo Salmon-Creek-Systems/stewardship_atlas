@@ -18,8 +18,9 @@ class TestLegendGroupVisibility(unittest.TestCase):
         self.assertIn('function installLayerGroupVisibility(map)', src)
 
     def test_every_legend_script_installs_group_visibility_first(self):
-        scripts = [p for p in sorted(JS_DIR.glob('*.js'))
-                   if 'MaplibreLegendControl(' in p.read_text()]
+        # Map scripts, plus pages whose map script is inline (the /create page).
+        pages = sorted(JS_DIR.glob('*.js')) + [JS_DIR.parent / 'create_atlas.html']
+        scripts = [p for p in pages if 'MaplibreLegendControl(' in p.read_text()]
         self.assertTrue(scripts, 'no script adds a legend; test is out of date')
         for path in scripts:
             src = path.read_text()

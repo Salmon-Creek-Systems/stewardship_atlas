@@ -92,6 +92,15 @@ def asset_runs_on(config: dict, asset_name: str) -> str:
     return value
 
 
+def has_vector_tiles(config: dict) -> bool:
+    """Whether the atlas has a vector_tiles outlet (outlets_vector_tiles)."""
+    for asset in (config.get('assets') or {}).values():
+        fetch_type = (asset.get('config') or {}).get('fetch_type') or asset.get('fetch_type')
+        if fetch_type == 'vector_tiles':
+            return True
+    return False
+
+
 def route(config: dict, job: dict, layer_inlets=None) -> str:
     """Which queue a job goes to.
 
@@ -101,6 +110,10 @@ def route(config: dict, job: dict, layer_inlets=None) -> str:
     kind, params = job['kind'], job['params']
     if kind == 'create_atlas':
         return 'box'                          # inlets and every outlet, from nothing
+    if kind == 'publish' and has_vector_tiles(config):
+        # Publish first rebuilds any tiles outlet whose layers changed since the
+        # last publish (tippecanoe), so the version is consistent with itself.
+        return 'box'
     if kind in ('publish', 'add_layer', 'edit_layer', 'delete_layer', 'set_federation',
                 'refresh_console'):
         # Layer changes re-materialize the webmaps and console, never a PDF.

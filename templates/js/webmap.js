@@ -6,6 +6,12 @@ const EMBED = new URLSearchParams(window.location.search).get('embed') === '1';
 if (EMBED) document.documentElement.classList.add('embed');
 
 // Initialize the map
+// Tiled layers (in_outlets) arrive as relative pmtiles:// URLs; make them
+// absolute against the document (document.baseURI honours the layer view's
+// <base href>). typeof guard: webmap.js is raw-copied and may sit beside a
+// shared_utils.js from before resolveStyleUrls existed.
+if (typeof resolveStyleUrls === 'function') resolveStyleUrls(MAP_CONFIG.style, document.baseURI);
+
 const map = new maplibregl.Map(
     EMBED ? Object.assign({}, MAP_CONFIG, {cooperativeGestures: true}) : MAP_CONFIG);
 
