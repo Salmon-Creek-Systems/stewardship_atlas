@@ -2642,7 +2642,17 @@ def outlet_html(config, outlet_name):
 def outlet_console(config, outlet_name):
     """Generate redesigned console HTML (mobile-first, grouped layer actions)."""
     outlet_config = config['assets'][outlet_name]
-    return make_swale_html(config, outlet_config, template_name='console_new.html')
+    result = make_swale_html(config, outlet_config, template_name='console_new.html')
+    # The console links every interface outlet, but nothing else builds the
+    # config editor (a one-file page), so build it here: its link was a 404 on
+    # every atlas that never ran it by hand.
+    for name, asset in config['assets'].items():
+        if (asset.get('config') or {}).get('fetch_type', asset.get('fetch_type')) == 'config_editor':
+            try:
+                outlet_config_editor(config, name)
+            except Exception as e:  # never fail the console over it
+                logger.warning(f"console: could not build config editor {name}: {e}")
+    return result
 
 def outlet_sqlquery(config: dict, outlet_name: str):
     """Generate HTML interface for SQL queries."""

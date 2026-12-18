@@ -4,314 +4,339 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{atlas_name} - Configuration Editor</title>
-    
-    <!-- JSONEditor CSS -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/jsoneditor/9.10.4/jsoneditor.min.css" rel="stylesheet" type="text/css">
-    
     <style>
-        body {{
-            font-family: Arial, sans-serif;
-            margin: 0;
-            padding: 20px;
-            background-color: #f5f5f5;
-        }}
-        
-        .container {{
-            max-width: 1400px;
-            margin: 0 auto;
-            background: white;
-            padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }}
-        
-        h1 {{
-            margin-top: 0;
-            color: #333;
-            border-bottom: 2px solid #4CAF50;
-            padding-bottom: 10px;
-        }}
-        
-        .toolbar {{
-            margin-bottom: 20px;
-            display: flex;
-            gap: 10px;
-            align-items: center;
-        }}
-        
-        button {{
-            background-color: #4CAF50;
-            color: white;
-            padding: 10px 20px;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 14px;
-            transition: background-color 0.3s;
-        }}
-        
-        button:hover {{
-            background-color: #45a049;
-        }}
-        
-        button:disabled {{
-            background-color: #cccccc;
-            cursor: not-allowed;
-        }}
-        
-        .danger-button {{
-            background-color: #f44336;
-        }}
-        
-        .danger-button:hover {{
-            background-color: #da190b;
-        }}
-        
-        #jsoneditor {{
-            height: 700px;
-            border: 1px solid #ddd;
-        }}
-        
-        .status-message {{
-            padding: 10px;
-            margin: 10px 0;
-            border-radius: 4px;
-            display: none;
-        }}
-        
-        .status-message.success {{
-            background-color: #d4edda;
-            color: #155724;
-            border: 1px solid #c3e6cb;
-        }}
-        
-        .status-message.error {{
-            background-color: #f8d7da;
-            color: #721c24;
-            border: 1px solid #f5c6cb;
-        }}
-        
-        .status-message.info {{
-            background-color: #d1ecf1;
-            color: #0c5460;
-            border: 1px solid #bee5eb;
-        }}
-        
-        .back-link {{
-            display: inline-block;
-            margin-bottom: 10px;
-            color: #4CAF50;
-            text-decoration: none;
-        }}
-        
-        .back-link:hover {{
-            text-decoration: underline;
-        }}
+        body {{ font-family: Arial, sans-serif; margin: 0; padding: 16px; background: #f5f5f5; color: #222; }}
+        .container {{ max-width: 1400px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
+        h1 {{ margin-top: 0; color: #333; border-bottom: 2px solid #4CAF50; padding-bottom: 10px; font-size: 1.5em; }}
+        .back-link {{ display: inline-block; margin-bottom: 10px; color: #2e7d32; text-decoration: none; }}
+        .back-link:hover {{ text-decoration: underline; }}
+        .tabs {{ display: flex; gap: 4px; border-bottom: 1px solid #ccc; margin-bottom: 12px; flex-wrap: wrap; }}
+        .tab {{ background: #eee; color: #333; border: 1px solid #ccc; border-bottom: none; border-radius: 6px 6px 0 0; padding: 8px 14px; cursor: pointer; font-size: 14px; }}
+        .tab.active {{ background: #fff; font-weight: bold; position: relative; top: 1px; }}
+        .panel {{ display: none; }}
+        .panel.active {{ display: block; }}
+        .toolbar {{ margin-bottom: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }}
+        button {{ background: #4CAF50; color: #fff; padding: 9px 18px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }}
+        button:hover {{ background: #43a047; }}
+        button.secondary {{ background: #607d8b; }}
+        button.secondary:hover {{ background: #546e7a; }}
+        button:disabled {{ background: #bbb; cursor: not-allowed; }}
+        .file-info {{ margin-left: auto; color: #666; font-size: 13px; }}
+        .editor {{ height: 650px; border: 1px solid #ddd; }}
+        .status {{ padding: 10px; margin: 10px 0; border-radius: 4px; display: none; white-space: pre-wrap; }}
+        .status.success {{ display: block; background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }}
+        .status.error {{ display: block; background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }}
+        .status.info {{ display: block; background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }}
+        .note {{ margin: 12px 0; padding: 12px 15px; background: #fff8e1; border: 1px solid #ffc107; border-radius: 4px; font-size: 14px; }}
+        .note ul {{ margin: 6px 0 0 0; padding-left: 20px; }}
+        #review {{ display: none; margin: 12px 0; padding: 14px; border: 2px solid #4CAF50; border-radius: 6px; background: #fafffa; }}
+        #review h2 {{ margin: 0 0 8px 0; font-size: 1.1em; }}
+        #review ul {{ margin: 4px 0 10px 0; padding-left: 20px; }}
+        .problem-new {{ color: #b71c1c; font-weight: bold; }}
+        .problem-old {{ color: #777; }}
+        pre.diff {{ max-height: 380px; overflow: auto; background: #fbfbfb; border: 1px solid #ddd; padding: 8px; font-size: 12px; line-height: 1.35; margin: 8px 0; }}
+        pre.diff .add {{ color: #1b5e20; background: #e8f5e9; display: block; }}
+        pre.diff .del {{ color: #b71c1c; background: #ffebee; display: block; }}
+        pre.diff .hunk {{ color: #6a1b9a; display: block; }}
+        .save-row {{ display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }}
+        .save-row input {{ flex: 1; min-width: 220px; padding: 8px; font-size: 14px; border: 1px solid #aaa; border-radius: 4px; }}
+        table.log {{ border-collapse: collapse; width: 100%; font-size: 13px; }}
+        table.log td {{ border-bottom: 1px solid #eee; padding: 6px 8px; vertical-align: top; }}
+        table.log td.when {{ white-space: nowrap; color: #555; }}
+        code {{ background: #f1f1f1; padding: 1px 4px; border-radius: 3px; }}
     </style>
 </head>
 <body>
-    <div class="container">
-        <a href="../console/admin/" class="back-link">← Back to Admin Console</a>
-        
-        <h1>{atlas_name} Atlas - Configuration Editor <a href="/local/documents/help/edit_config.html" target="_blank" title="Help: viewing and editing configuration" style="font-size:0.5em;vertical-align:middle;text-decoration:none;border:1px solid #9ab;border-radius:50%;padding:1px 6px;">?</a></h1>
-        
+<div class="container">
+    <a href="../console/admin/" class="back-link">← Back to Admin Console</a>
+    <h1>{atlas_name} Atlas - Configuration Editor <a href="/local/documents/help/edit_config.html" target="_blank" title="Help: viewing and editing configuration" style="font-size:0.6em;vertical-align:middle;text-decoration:none;border:1px solid #9ab;border-radius:50%;padding:1px 6px;">?</a></h1>
+
+    <div class="tabs">
+        <button class="tab active" data-panel="source-panel">Source — atlas.geojson (editable)</button>
+        <button class="tab" data-panel="built-panel">Built — atlas_config.json (read-only)</button>
+        <button class="tab" data-panel="log-panel">Change log</button>
+    </div>
+
+    <div id="status" class="status"></div>
+
+    <div id="source-panel" class="panel active">
         <div class="toolbar">
-            <button id="save-button" onclick="saveConfig()">💾 Save Configuration</button>
-            <button id="reload-button" onclick="reloadConfig()">🔄 Reload from Server</button>
-            <button id="validate-button" onclick="validateConfig()">✓ Validate</button>
-            <button id="format-button" onclick="formatConfig()">📝 Format JSON</button>
-            <span id="file-info" style="margin-left: auto; color: #666;">
-                File: <code>atlas_config.json</code>
-            </span>
+            <button id="check-button" onclick="checkChanges()">Review changes…</button>
+            <button class="secondary" onclick="reloadSource(true)">Reload from server</button>
+            <span class="file-info">Editing <code>staging/atlas.geojson</code> · version <code id="hash">…</code></span>
         </div>
-        
-        <div id="status-message" class="status-message"></div>
-        
-        <div id="jsoneditor"></div>
-        
-        <div style="margin-top: 20px; padding: 15px; background-color: #fff3cd; border: 1px solid #ffc107; border-radius: 4px;">
-            <strong>⚠️ Important:</strong> 
-            <ul style="margin: 10px 0 0 0;">
-                <li>Changes are saved immediately to the staging configuration</li>
-                <li>After saving, you may need to refresh outlets to see changes</li>
-                <li>Invalid JSON will not be saved - check for errors before saving</li>
-                <li>Use the tree view for easy navigation, code view for advanced editing</li>
+
+        <div id="review">
+            <h2>Review before saving</h2>
+            <div id="review-problems"></div>
+            <div id="review-changes"></div>
+            <pre class="diff" id="review-diff"></pre>
+            <div class="save-row">
+                <input id="message" type="text" maxlength="200" placeholder="What changed and why (required, goes in the change log)">
+                <button id="save-button" onclick="saveChanges()" disabled>Save and rebuild</button>
+                <button class="secondary" onclick="hideReview()">Keep editing</button>
+            </div>
+        </div>
+
+        <div id="source-editor" class="editor"></div>
+
+        <div class="note">
+            <strong>How saving works</strong>
+            <ul>
+                <li>This edits the atlas's <em>source</em> configuration. Saving checks it, records your note in the change log, and rebuilds the built configuration from it, the same as <code>scripts/atlas_config.py push --rebuild</code>.</li>
+                <li>A change that would add a configuration problem is refused, and nothing is written.</li>
+                <li>Saving changes settings only. To see a change, refresh the layers or rebuild the outlets it touches, then <strong>Publish</strong>. The review lists what changed.</li>
+                <li>Every save can be undone: the storage keeps earlier versions for a year (ask SCS).</li>
             </ul>
         </div>
     </div>
 
-    <!-- JSONEditor JS -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsoneditor/9.10.4/jsoneditor.min.js"></script>
-    
-    <script>
-        let editor;
-        let originalConfig;
-        const swaleName = '{swale_name}';
-        const baseUrl = '{base_url}';
-        const apiUrl = '{api_url}';
-        
-        // Initialize the editor
-        document.addEventListener('DOMContentLoaded', function() {{
-            const container = document.getElementById('jsoneditor');
-            
-            const options = {{
-                mode: 'tree',
-                modes: ['tree', 'code', 'text', 'preview'],
-                search: true,
-                history: true,
-                onError: function(err) {{
-                    showStatus('Error: ' + err.toString(), 'error');
-                }},
-                onChange: function() {{
-                    // Could add auto-save or dirty indicator here
-                }},
-                onModeChange: function(newMode, oldMode) {{
-                    console.log('Mode changed from', oldMode, 'to', newMode);
-                }},
-                sortObjectKeys: false,
-                navigationBar: true,
-                statusBar: true,
-                indentation: 4
-            }};
-            
-            editor = new JSONEditor(container, options);
-            
-            // Load the configuration
-            loadConfig();
+    <div id="built-panel" class="panel">
+        <p style="font-size:14px;color:#555;margin-top:0">What the atlas actually runs: the source merged with the shared templates. Rebuilt on every save; change the Source tab, not this.</p>
+        <div id="built-editor" class="editor"></div>
+    </div>
+
+    <div id="log-panel" class="panel">
+        <p style="font-size:14px;color:#555;margin-top:0">Recent saves, newest first (from <code>staging/config_changes.log</code>).</p>
+        <table class="log"><tbody id="log-body"></tbody></table>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsoneditor/9.10.4/jsoneditor.min.js"></script>
+<script>
+    const swaleName = '{swale_name}';
+    const apiUrl = '{api_url}';
+    const sourceUrl = apiUrl + '/config_source/' + swaleName;
+    let sourceEditor, builtEditor;
+    let baseHash = null;      // version of the source the editor was loaded from
+    let loadedText = '';      // to warn about unsaved edits
+
+    document.querySelectorAll('.tab').forEach(function (tab) {{
+        tab.addEventListener('click', function () {{
+            document.querySelectorAll('.tab').forEach(function (t) {{ t.classList.remove('active'); }});
+            document.querySelectorAll('.panel').forEach(function (p) {{ p.classList.remove('active'); }});
+            tab.classList.add('active');
+            document.getElementById(tab.dataset.panel).classList.add('active');
         }});
-        
-        function loadConfig() {{
-            showStatus('Loading configuration...', 'info');
-            
-            fetch(`/${{swaleName}}/staging/atlas_config.json`)
-                .then(response => {{
-                    if (!response.ok) {{
-                        throw new Error('Failed to load configuration: ' + response.statusText);
-                    }}
-                    return response.json();
-                }})
-                .then(data => {{
-                    originalConfig = JSON.parse(JSON.stringify(data)); // Deep clone
-                    editor.set(data);
-                    editor.expandAll();
-                    showStatus('Configuration loaded successfully', 'success');
-                    setTimeout(() => hideStatus(), 2000);
-                }})
-                .catch(error => {{
-                    showStatus('Failed to load configuration: ' + error.message, 'error');
-                }});
-        }}
-        
-        function saveConfig() {{
-            try {{
-                const config = editor.get();
-                
-                showStatus('Validating configuration...', 'info');
-                
-                // Basic validation
-                if (!config.name || !config.dataswale) {{
-                    throw new Error('Configuration must have "name" and "dataswale" properties');
-                }}
-                
-                showStatus('Saving configuration...', 'info');
-                
-                // Save via API
-                fetch(`${{apiUrl}}/save_config/${{swaleName}}`, {{
-                    method: 'POST',
-                    headers: {{
-                        'Content-Type': 'application/json',
-                    }},
-                    body: JSON.stringify({{ data: config }})
-                }})
-                .then(response => {{
-                    if (!response.ok) {{
-                        return response.json().then(err => {{
-                            throw new Error(err.detail || 'Failed to save configuration');
-                        }});
-                    }}
-                    return response.json();
-                }})
-                .then(data => {{
-                    showStatus('✓ Configuration saved successfully!', 'success');
-                    originalConfig = JSON.parse(JSON.stringify(config));
-                    setTimeout(() => hideStatus(), 3000);
-                }})
-                .catch(error => {{
-                    showStatus('Failed to save: ' + error.message, 'error');
-                }});
-                
-            }} catch (error) {{
-                showStatus('Validation error: ' + error.message, 'error');
-            }}
-        }}
-        
-        function reloadConfig() {{
-            if (confirm('Reload configuration from server? Any unsaved changes will be lost.')) {{
-                loadConfig();
-            }}
-        }}
-        
-        function validateConfig() {{
-            try {{
-                const config = editor.get();
-                
-                // Basic validation
-                const errors = [];
-                
-                if (!config.name) errors.push('Missing "name" property');
-                if (!config.dataswale) errors.push('Missing "dataswale" property');
-                if (config.dataswale && !config.dataswale.bbox) errors.push('Missing "dataswale.bbox" property');
-                if (config.dataswale && !config.dataswale.layers) errors.push('Missing "dataswale.layers" property');
-                
-                if (errors.length > 0) {{
-                    showStatus('Validation failed: ' + errors.join(', '), 'error');
-                }} else {{
-                    showStatus('✓ Configuration is valid!', 'success');
-                    setTimeout(() => hideStatus(), 2000);
-                }}
-                
-            }} catch (error) {{
-                showStatus('Validation error: ' + error.message, 'error');
-            }}
-        }}
-        
-        function formatConfig() {{
-            try {{
-                const config = editor.get();
-                editor.set(config);
-                showStatus('Configuration formatted', 'success');
-                setTimeout(() => hideStatus(), 2000);
-            }} catch (error) {{
-                showStatus('Format error: ' + error.message, 'error');
-            }}
-        }}
-        
-        function showStatus(message, type) {{
-            const statusDiv = document.getElementById('status-message');
-            statusDiv.textContent = message;
-            statusDiv.className = 'status-message ' + type;
-            statusDiv.style.display = 'block';
-        }}
-        
-        function hideStatus() {{
-            const statusDiv = document.getElementById('status-message');
-            statusDiv.style.display = 'none';
-        }}
-        
-        // Warn before leaving if changes are unsaved
-        window.addEventListener('beforeunload', function(e) {{
-            try {{
-                const currentConfig = editor.get();
-                if (JSON.stringify(currentConfig) !== JSON.stringify(originalConfig)) {{
-                    e.preventDefault();
-                    e.returnValue = '';
-                    return '';
-                }}
-            }} catch (error) {{
-                // If we can't get the config, don't block navigation
-            }}
+    }});
+
+    document.getElementById('message').addEventListener('input', updateSaveButton);
+
+    document.addEventListener('DOMContentLoaded', function () {{
+        sourceEditor = new JSONEditor(document.getElementById('source-editor'), {{
+            mode: 'tree', modes: ['tree', 'code', 'text'], search: true, history: true,
+            sortObjectKeys: false, navigationBar: true, statusBar: true, indentation: 4,
+            onChange: hideReview,
+            onError: function (err) {{ showStatus('Error: ' + err, 'error'); }}
         }});
-    </script>
+        builtEditor = new JSONEditor(document.getElementById('built-editor'), {{
+            mode: 'view', modes: ['view', 'preview'], search: true, sortObjectKeys: false,
+            navigationBar: true, statusBar: true
+        }});
+        reloadSource(false);
+    }});
+
+    function api(url, options) {{
+        options = options || {{}};
+        options.credentials = 'same-origin';
+        return fetch(url, options).then(function (r) {{
+            return r.json().catch(function () {{ return {{}}; }}).then(function (body) {{
+                if (r.status === 401) {{
+                    const login = apiUrl + '/auth/login?next=' + encodeURIComponent(location.pathname);
+                    throw new Error('Please log in again (' + (body.error || 'login required') + '): ' + location.origin + login);
+                }}
+                if (!r.ok) {{
+                    const err = new Error(body.detail || ('HTTP ' + r.status));
+                    err.status = r.status; err.body = body;
+                    throw err;
+                }}
+                return body;
+            }});
+        }});
+    }}
+
+    function reloadSource(ask) {{
+        if (ask && isDirty() && !confirm('Reload from the server? Your unsaved edits will be lost.')) return;
+        hideReview();
+        showStatus('Loading configuration…', 'info');
+        return api(sourceUrl).then(function (data) {{
+            baseHash = data.hash;
+            const doc = JSON.parse(data.source);
+            sourceEditor.set(doc);
+            try {{  // open the tree down to the settings, where all the work is
+                [['features'], ['features', 0], ['features', 0, 'properties']].forEach(function (path) {{
+                    sourceEditor.expand({{ path: path, isExpand: true, recursive: false }});
+                }});
+            }} catch (e) {{ /* older JSONEditor or another mode: leave it collapsed */ }}
+            loadedText = JSON.stringify(doc);
+            document.getElementById('hash').textContent = data.hash;
+            if (data.built) {{ builtEditor.set(data.built); }}
+            renderLog(data.log || []);
+            showStatus('Loaded.', 'success');
+            setTimeout(hideStatus, 1500);
+        }}).catch(function (e) {{ showStatus('Could not load the configuration: ' + e.message, 'error'); }});
+    }}
+
+    function currentDoc() {{
+        try {{ return sourceEditor.get(); }}
+        catch (e) {{ showStatus('The JSON is not valid yet: ' + e.message, 'error'); return null; }}
+    }}
+
+    function isDirty() {{
+        try {{ return JSON.stringify(sourceEditor.get()) !== loadedText; }} catch (e) {{ return true; }}
+    }}
+
+    let lastCheck = null;
+
+    function checkChanges() {{
+        const doc = currentDoc();
+        if (!doc) return;
+        showStatus('Checking…', 'info');
+        api(sourceUrl + '/check', {{
+            method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+            body: JSON.stringify({{ doc: doc }})
+        }}).then(function (result) {{
+            hideStatus();
+            if (result.hash !== baseHash) {{
+                showStatus('Someone else saved a change since you loaded this page. Copy your edits somewhere, reload, and make them again.', 'error');
+            }}
+            lastCheck = result;
+            renderReview(result);
+        }}).catch(function (e) {{ showStatus('Check failed: ' + e.message, 'error'); }});
+    }}
+
+    function renderReview(result) {{
+        const problems = document.getElementById('review-problems');
+        problems.innerHTML = '';
+        const introduced = result.introduced || [];
+        const older = (result.problems || []).filter(function (p) {{ return introduced.indexOf(p) < 0; }});
+        if (introduced.length) {{
+            problems.appendChild(listBlock('This change adds problems, so it can\'t be saved:', introduced, 'problem-new'));
+        }}
+        if (older.length) {{
+            problems.appendChild(listBlock('Existing problems (not caused by this change, don\'t block saving):', older, 'problem-old'));
+        }}
+
+        const changes = document.getElementById('review-changes');
+        changes.innerHTML = '';
+        if (!result.changed) {{
+            changes.textContent = 'No changes to save.';
+        }} else {{
+            const c = result.changes || {{}};
+            const items = [];
+            if (c.layers && c.layers.length) items.push('Layers: ' + c.layers.join(', ') + ' (refresh them from the console\'s Dataset section)');
+            if (c.assets && c.assets.length) items.push('Assets: ' + c.assets.join(', ') + ' (re-run an inlet or eddy, or rebuild an outlet, to apply)');
+            if (c.settings && c.settings.length) items.push('Atlas settings: ' + c.settings.join(', '));
+            if (c.geometry) items.push('Atlas area (geometry): changes the bbox; inlet-fed layers need a rebuild');
+            changes.appendChild(listBlock('What changed:', items, ''));
+        }}
+
+        const diff = document.getElementById('review-diff');
+        diff.innerHTML = '';
+        (result.diff || '').split('\n').forEach(function (line) {{
+            const span = document.createElement('span');
+            if (line.startsWith('+++') || line.startsWith('---')) span.className = 'hunk';
+            else if (line.startsWith('+')) span.className = 'add';
+            else if (line.startsWith('-')) span.className = 'del';
+            else if (line.startsWith('@@')) span.className = 'hunk';
+            else span.style.display = 'block';
+            span.textContent = line || ' ';
+            diff.appendChild(span);
+        }});
+        diff.style.display = result.changed ? 'block' : 'none';
+
+        document.getElementById('review').style.display = 'block';
+        updateSaveButton();
+        document.getElementById('review').scrollIntoView({{ behavior: 'smooth', block: 'start' }});
+    }}
+
+    function listBlock(title, items, cls) {{
+        const div = document.createElement('div');
+        const strong = document.createElement('strong');
+        strong.textContent = title;
+        div.appendChild(strong);
+        const ul = document.createElement('ul');
+        items.forEach(function (text) {{
+            const li = document.createElement('li');
+            if (cls) li.className = cls;
+            li.textContent = text;
+            ul.appendChild(li);
+        }});
+        div.appendChild(ul);
+        return div;
+    }}
+
+    function updateSaveButton() {{
+        const ok = lastCheck && lastCheck.changed && !(lastCheck.introduced || []).length
+            && lastCheck.hash === baseHash
+            && document.getElementById('message').value.trim().length > 0;
+        document.getElementById('save-button').disabled = !ok;
+    }}
+
+    function hideReview() {{
+        lastCheck = null;
+        document.getElementById('review').style.display = 'none';
+        updateSaveButton();
+    }}
+
+    function saveChanges() {{
+        const doc = currentDoc();
+        if (!doc) return;
+        const message = document.getElementById('message').value.trim();
+        document.getElementById('save-button').disabled = true;
+        showStatus('Saving and rebuilding the configuration…', 'info');
+        api(sourceUrl + '/save', {{
+            method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+            body: JSON.stringify({{ doc: doc, message: message, base_hash: baseHash }})
+        }}).then(function (result) {{
+            document.getElementById('message').value = '';
+            hideReview();
+            return reloadSource(false).then(function () {{
+                showStatus(result.saved
+                    ? 'Saved, and the built configuration was rebuilt. Refresh the layers or outlets the change touches, then Publish to make it public.'
+                    : 'Nothing to save: no changes.', 'success');
+            }});
+        }}).catch(function (e) {{
+            showStatus('Not saved: ' + e.message, 'error');
+            updateSaveButton();
+        }});
+    }}
+
+    function renderLog(lines) {{
+        const body = document.getElementById('log-body');
+        body.innerHTML = '';
+        if (!lines.length) {{
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.textContent = 'No saves recorded yet.';
+            tr.appendChild(td); body.appendChild(tr);
+            return;
+        }}
+        lines.forEach(function (line) {{
+            const parts = line.split('\t');   // when, who, atlas, hashes, message
+            const tr = document.createElement('tr');
+            [[parts[0], 'when'], [parts[1], ''], [parts.slice(4).join(' '), '']].forEach(function (cell) {{
+                const td = document.createElement('td');
+                td.textContent = cell[0] || '';
+                if (cell[1]) td.className = cell[1];
+                tr.appendChild(td);
+            }});
+            body.appendChild(tr);
+        }});
+    }}
+
+    function showStatus(message, type) {{
+        const el = document.getElementById('status');
+        el.textContent = message;
+        el.className = 'status ' + type;
+    }}
+
+    function hideStatus() {{ document.getElementById('status').className = 'status'; }}
+
+    window.addEventListener('beforeunload', function (e) {{
+        if (isDirty()) {{ e.preventDefault(); e.returnValue = ''; }}
+    }});
+</script>
 </body>
 </html>
-

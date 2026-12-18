@@ -120,7 +120,7 @@
     },
     "config_edit": {
       "type": "outlet", "name": "config_edit", "config_def": "config_editor",
-      "interaction": "interface", "access": ["technical"]
+      "interaction": "interface", "access": ["admin", "technical"]
     }
   }
 }

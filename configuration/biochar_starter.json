@@ -90,6 +90,10 @@
       "in_layers": ["roads", "creeks", "landmarks", "burn_areas", "burn_sites"]
     },
     "console": { "type": "outlet", "name": "console", "config_def": "console" },
+    "config_edit": {
+      "type": "outlet", "name": "config_edit", "config_def": "config_editor",
+      "interaction": "interface", "access": ["admin", "technical"]
+    },
     "notebook": {
       "type": "outlet", "name": "notebook", "config_def": "jupyter_notebook",
       "access": ["technical"]

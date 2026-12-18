@@ -23,30 +23,29 @@ Needs boto3 and AWS credentials for the bucket (the box's role, or ``AWS_PROFILE
 import argparse
 import difflib
 import getpass
-import hashlib
 import json
 import os
 import socket
 import sys
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "python"))
 import config_checks  # noqa: E402
+import config_source  # noqa: E402  (shared with the web config editor)
 
-SOURCE_REL = 'atlas.geojson'
-LOG_REL = 'config_changes.log'
-CONFIG_REL = 'atlas_config.json'
+SOURCE_REL = config_source.SOURCE_REL
+LOG_REL = config_source.LOG_REL
+CONFIG_REL = config_source.CONFIG_REL
 CONFIG_DIR = Path(__file__).parent.parent / 'configuration'
 
 
 def problems_in(text: str) -> list:
     try:
-        props = json.loads(text)['features'][0]['properties']
-    except (ValueError, KeyError, IndexError, TypeError) as e:
-        return [f"not a single-feature atlas GeoJSON: {e}"]
-    return config_checks.atlas_config_problems(props, config_checks.load_shared(CONFIG_DIR))
+        doc = json.loads(text)
+    except ValueError as e:
+        return [f"not JSON: {e}"]
+    return config_source.problems(doc, config_checks.load_shared(CONFIG_DIR))
 
 
 def _bucket():
@@ -65,11 +64,8 @@ def read_source(atlas: str, client=None) -> str:
 
 
 def log_line(atlas: str, message: str, old: str, new: str) -> str:
-    def h(t):
-        return hashlib.sha256(t.encode('utf-8')).hexdigest()[:12] if t else '-'
     who = f"{os.environ.get('SUDO_USER') or getpass.getuser()}@{socket.gethostname()}"
-    when = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-    return f"{when}\t{who}\t{atlas}\t{h(old)} -> {h(new)}\t{message}\n"
+    return config_source.log_line(atlas, message, old, new, who)
 
 
 def push(atlas: str, path: Path, message: str, rebuild: bool, yes: bool) -> int:

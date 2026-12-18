@@ -16,9 +16,12 @@ class TestRetiredRoutes(unittest.TestCase):
         paths = {getattr(r, 'path', None) for r in webapp.app.routes}
         # /files listed a box directory nothing wrote to (#244); /create-status
         # read an in-memory dict, replaced by the create_atlas job's status.
-        for path in ('/files', '/create-status'):
+        # /save_config overwrote the built atlas_config.json; the config editor
+        # saves the source through /config_source/{swalename}/save.
+        for path in ('/files', '/create-status', '/save_config/{swalename}'):
             self.assertNotIn(path, paths)
         self.assertIn('/create_atlas', paths)
+        self.assertIn('/config_source/{swalename}/save', paths)
 
 
 class TestNoSlashRedirects(unittest.TestCase):

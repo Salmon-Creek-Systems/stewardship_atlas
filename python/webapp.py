@@ -54,6 +54,7 @@ from biochar_routes import biochar_router
 import webapp_auth
 import webapp_people
 import webapp_onboarding
+import webapp_config
 from fastapi import Depends
 
 # Every route passes webapp_auth.enforce first: a required role per route
@@ -144,6 +145,7 @@ app.include_router(biochar_router)
 app.include_router(webapp_auth.router)
 app.include_router(webapp_people.router)
 app.include_router(webapp_onboarding.router)
+app.include_router(webapp_config.router)
 
 
 class JSONPayload(BaseModel):
@@ -1592,47 +1594,9 @@ Request: {payload.natural_language}"""
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/save_config/{swalename}")
-async def save_config(swalename: str, payload: JSONPayload):
-    """Save the atlas configuration file."""
-    try:
-        config_data = payload.data
-        
-        # Validate basic structure
-        if not config_data.get('name'):
-            raise ValueError("Configuration must have a 'name' property")
-        if not config_data.get('dataswale'):
-            raise ValueError("Configuration must have a 'dataswale' property")
-        
-        with write_session(swalename, "save_config") as session:
-            config_path = session.staging_dir / "atlas_config.json"
-
-            # Create backup of existing config. It sits in staging, so it is
-            # written back to S3 alongside the config it backs up.
-            if config_path.exists():
-                backup_path = config_path.parent / f"atlas_config.backup.{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-                shutil.copy(config_path, backup_path)
-                logging.info(f"Created backup at {backup_path}")
-
-            # Save the new configuration
-            with open(config_path, 'w') as f:
-                json.dump(config_data, f, indent=2)
-
-            logging.info(f"Saved configuration to {config_path}")
-
-        return {
-            "status": "success",
-            "message": "Configuration saved successfully",
-            "path": str(config_path)
-        }
-
-    except (HTTPException, *SESSION_ERRORS):
-        raise
-    except Exception as e:
-        logging.error(f"Error saving configuration: {str(e)}")
-        traceback_str = ''.join(traceback.format_tb(e.__traceback__))
-        logging.error(traceback_str)
-        raise HTTPException(status_code=500, detail=str(e))
+# /save_config is retired (2026-12-18): it overwrote the built atlas_config.json,
+# which the next rebuild replaced. The config editor saves the source through
+# webapp_config (/config_source/...).
 
 @app.get("/set-current-version/{swalename}")
 async def set_current_version(swalename: str, version: str = None):

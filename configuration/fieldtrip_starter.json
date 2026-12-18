@@ -496,6 +496,10 @@
         "technical"
       ]
     },
+    "config_edit": {
+      "type": "outlet", "name": "config_edit", "config_def": "config_editor",
+      "interaction": "interface", "access": ["admin", "technical"]
+    },
     "notebook": {
       "type": "outlet",
       "name": "notebook",

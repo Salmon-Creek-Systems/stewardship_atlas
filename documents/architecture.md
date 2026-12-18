@@ -145,7 +145,7 @@ sequenceDiagram
 **What runs in the request instead of as a job:** `delta_upload` (webedit
 saves, with a cheap refresh of one layer), `select_features`,
 `move_features`, `comment`, `store`, the Google Sheets import and export,
-`clear_layer`, `copy_layer`, `save_config`, `set-current-version`,
+`clear_layer`, `copy_layer`, `config_source` save, `set-current-version`,
 `reset-staging`, `sql_query`, `sql_generate`, and the email and web photo
 ingests. These have no job record; their only trace is the Lambda log.
 

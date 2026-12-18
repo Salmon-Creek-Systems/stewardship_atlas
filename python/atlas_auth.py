@@ -95,7 +95,7 @@ ROUTE_ROLES = {
     '/sql_generate/{swalename}': INTERNAL,
 
     # Everything else is ADMIN, listed or not: publish, refresh, refresh_layer,
-    # materialize_asset, add/edit/delete/copy/clear layer, save_config,
+    # materialize_asset, add/edit/delete/copy/clear layer, config_source save,
     # reset-staging, set-current-version, log, files, create_atlas...
 }
 

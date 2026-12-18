@@ -90,7 +90,7 @@ class TestRouteTable(unittest.TestCase):
 
     def test_mutating_routes_are_admin(self):
         for path in ('/publish', '/refresh', '/refresh_layer', '/materialize_asset',
-                     '/save_config/{swalename}', '/reset-staging/{swalename}',
+                     '/config_source/{swalename}/save', '/reset-staging/{swalename}',
                      '/set-current-version/{swalename}', '/clear_layer/{swalename}/{layer_name}',
                      '/delete_layer/{swalename}/{layer_name}', '/create_atlas'):
             self.assertEqual(atlas_auth.required_role(path), ADMIN, path)
