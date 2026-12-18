@@ -141,7 +141,7 @@
         <div class="control-panel" id="area-panel">
             <div class="onboard onboard-step" style="display:none;">4. Define the Area</div>
             <label class="plain-only">Define the area:</label>
-            <p class="area-intro">Use one of these. Find your area with <em>Current view</em>, bottom left.</p>
+            <p class="area-intro">Use one of these. Find your area with <em>Go to</em>, bottom left.</p>
 
             <div class="subpanel area-way" id="way-draw">
                 <div class="subpanel-title">Draw area</div>
@@ -210,7 +210,7 @@
 
     <div id="map"></div>
 
-    <!-- Current view: finding the area, on its own at the bottom left of the map. -->
+    <!-- Current view: finding the area, bottom left; moved into the Visibility panel once the preview layers load. -->
     <div id="view-panel" class="control-panel">
         <div class="subpanel-title">Current view</div>
         <label for="location-input" class="subpanel-label">Go to:
@@ -322,8 +322,10 @@
 
         // The webmap's Visibility panel: one row per layer, toggling its group.
         installLayerGroupVisibility(map);
+        // onlyRendered off: the page opens zoomed out, where none of these layers
+        // draw, and the library would list none of them.
         const legendControl = new MaplibreLegendControl.MaplibreLegendControl(
-            doc.legend_targets, { reverseOrder: false, title: 'Visibility' });
+            doc.legend_targets, { reverseOrder: false, title: 'Visibility', onlyRendered: false });
         map.addControl(legendControl, 'bottom-left');
 
         // Go to and the basemap picker move in under the title; moving the
