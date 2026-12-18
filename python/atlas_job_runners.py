@@ -78,6 +78,17 @@ def stale_tiles_outlets(config, changed_layers, downstream, built):
     return sorted(stale)
 
 
+def _delta_archive_keys(atlas):
+    """Every key under the atlas's staging deltas/ in the private bucket. The
+    archive (deltas/{layer}/work/) is never hydrated, so it is read here."""
+    import atlas_store
+    import atlas_workspace
+    bucket = atlas_store.cloud_settings({})['private_bucket']
+    prefix = atlas_workspace.staging_prefix(atlas) + 'deltas/'
+    pages = atlas_store._s3().get_paginator('list_objects_v2').paginate(Bucket=bucket, Prefix=prefix)
+    return [obj['Key'] for page in pages for obj in page.get('Contents', [])]
+
+
 def _rebuild_stale_tiles(job, report):
     """Rebuild the tiles outlets downstream of layers changed since the last
     publish, in their own session, so the publish that follows promotes them."""
@@ -91,8 +102,7 @@ def _rebuild_stale_tiles(job, report):
                  if ((a.get('config') or {}).get('fetch_type') or a.get('fetch_type')) == 'vector_tiles'}
         tiled_layers = sorted({layer for layers in tiles.values() for layer in layers})
         changed = delta_provenance.layers_changed_since(
-            versioning.atlas_path(config, 'deltas'),
-            delta_provenance.latest_version(config), tiled_layers)
+            _delta_archive_keys(job['atlas']), delta_provenance.latest_version(config), tiled_layers)
         outlets_dir = versioning.atlas_path(config, 'outlets')
 
         def built(name):
