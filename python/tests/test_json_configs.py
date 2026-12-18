@@ -92,8 +92,11 @@ class TestJsonConfigs(unittest.TestCase):
             self.assertNotRegex(inlet['template'], r'\bout\b', name)
 
     def test_shared_layers_config(self):
+        import config_checks
         data = self._load(CONFIG_DIR / 'shared_layers_config.json')
-        for name, layer in data.items():
+        for name in data:
+            # A template may extend another (roads_banded -> roads).
+            layer = config_checks.resolve_shared(data, name, 'layer_def')
             self.assertIn('geometry_type', layer, f"layer '{name}' missing geometry_type")
 
     def test_starter_layers(self):

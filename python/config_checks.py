@@ -39,12 +39,41 @@ def load_shared(config_dir) -> dict:
     return {'layers': layers, 'outlets': outlets}
 
 
+def resolve_shared(table: dict, name: str, ref_key: str) -> dict:
+    """A shared template with what it extends merged in, as a new dict.
+
+    A shared template may name another in the same file with ``ref_key``
+    (``layer_def`` in shared_layers_config.json, ``config_def`` in the asset
+    files): the base is copied, then the template's own keys override it,
+    top-level only, as an atlas's overrides do. So ``roads_banded`` is
+    ``{"layer_def": "roads", "paint": …}``, not a copy of ``roads``.
+    Raises KeyError for an unknown name or a cycle.
+    """
+    import copy
+    seen = []
+    chain = []
+    while name is not None:
+        if name in seen:
+            raise KeyError(f"shared templates extend each other in a cycle: {' -> '.join(seen + [name])}")
+        if name not in table:
+            raise KeyError(name)
+        seen.append(name)
+        template = table[name]
+        chain.append(template)
+        name = template.get(ref_key) if isinstance(template, dict) else None
+    merged = {}
+    for template in reversed(chain):
+        merged.update(copy.deepcopy({k: v for k, v in template.items()
+                                     if k not in (ref_key, '_comment')}))
+    return merged
+
+
 def layer_access(layer: dict, shared_layers: dict):
     """A layer's declared access, from itself or its shared `layer_def`; None if neither."""
     if layer.get('access') is not None:
         return layer['access']
-    if layer.get('layer_def'):
-        return (shared_layers.get(layer['layer_def']) or {}).get('access')
+    if layer.get('layer_def') in shared_layers:
+        return resolve_shared(shared_layers, layer['layer_def'], 'layer_def').get('access')
     return None
 
 
@@ -52,8 +81,8 @@ def outlet_access(asset: dict, shared_outlets: dict):
     """An outlet's declared access, from itself or its shared `config_def`."""
     if asset.get('access') is not None:
         return asset['access']
-    if asset.get('config_def'):
-        return (shared_outlets.get(asset['config_def']) or {}).get('access')
+    if asset.get('config_def') in shared_outlets:
+        return resolve_shared(shared_outlets, asset['config_def'], 'config_def').get('access')
     return None
 
 

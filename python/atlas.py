@@ -24,6 +24,7 @@ import geojson
 
 # Our imports
 import utils
+import config_checks
 import map_style
 import layer_plans
 import outlets
@@ -302,7 +303,8 @@ def create_config(config: Dict[str, Any] = None,
 
         if 'config_def' in asset:
             # Start with the base config from appropriate config file
-            asset['config'] = copy.deepcopy(all_configs[asset['config_def']])
+            # A shared template may extend another (config_checks.resolve_shared).
+            asset['config'] = config_checks.resolve_shared(all_configs, asset['config_def'], 'config_def')
 
             # Apply overrides from asset config (except config_def)
             for key, value in asset.items():
@@ -319,10 +321,11 @@ def create_config(config: Dict[str, Any] = None,
     processed_layers = []
     for layer in layers:
         if 'layer_def' in layer:
-            base = default_layers_config.get(layer['layer_def'])
-            if base is None:
+            try:
+                layer_config = config_checks.resolve_shared(
+                    default_layers_config, layer['layer_def'], 'layer_def')
+            except KeyError:
                 raise KeyError(f"layer_def '{layer['layer_def']}' not found in shared_layers_config.json")
-            layer_config = copy.deepcopy(base)
         else:
             layer_config = {}
 

@@ -8,6 +8,7 @@
       "editable_columns": [{ "name": "name", "type": "string", "default": "" }]
     },
     "roads": {
+      "layer_def": "roads_banded",
       "access": ["public"],
       "geometry_type": "linestring",
       "color": [20, 20, 20], "add_labels": true, "label_color": [220, 0, 0],
@@ -27,6 +28,7 @@
       ]
     },
     "creeks": {
+      "layer_def": "creeks_banded",
       "access": ["public"],
       "geometry_type": "linestring", "add_labels": true, "color": [50, 50, 200],
       "interaction": "interface", "vector_width": true,
@@ -76,7 +78,7 @@
     }
   },
   "assets": {
-    "public_roads": { "type": "inlet", "out_layer": "roads", "config_def": "overture_roads" },
+    "public_roads": { "type": "inlet", "out_layer": "roads", "config_def": "overture_roads_banded" },
     "public_creeks": { "type": "inlet", "out_layer": "creeks", "config_def": "nhd_creeks" },
     "public_landmarks": { "type": "inlet", "out_layer": "landmarks", "config_def": "osm_poi" },
     "inat_obs": { "type": "inlet", "out_layer": "inaturalist", "config_def": "inaturalist", "time_range": null },

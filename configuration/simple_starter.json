@@ -3,12 +3,12 @@
   "description": "A minimal atlas: roads, creeks, and landmarks over terrain. A clean starting point for any region.",
   "layers": {
     "regions": { "access": ["public"], "layer_def": "regions" },
-    "roads": { "access": ["public"], "layer_def": "roads" },
-    "creeks": { "access": ["public"], "layer_def": "creeks" },
+    "roads": { "access": ["public"], "layer_def": "roads_banded" },
+    "creeks": { "access": ["public"], "layer_def": "creeks_banded" },
     "landmarks": { "access": ["public"], "layer_def": "poi" }
   },
   "assets": {
-    "public_roads": { "type": "inlet", "out_layer": "roads", "config_def": "overture_roads" },
+    "public_roads": { "type": "inlet", "out_layer": "roads", "config_def": "overture_roads_banded" },
     "public_creeks": { "type": "inlet", "out_layer": "creeks", "config_def": "nhd_creeks" },
     "public_landmarks": { "type": "inlet", "out_layer": "landmarks", "config_def": "osm_poi" },
     "webmap": {

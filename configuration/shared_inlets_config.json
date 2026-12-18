@@ -837,5 +837,32 @@
             "description": "iNaturalist observations",
             "license": "CC BY-NC"
         }
+    },
+    "overture_roads_banded": {
+        "_comment": "overture_roads with the 2026-12-16 widths: motorway, trunk and primary share one width. For atlases using roads_banded. An alterations block replaces the base's whole, so canonicalize is repeated here.",
+        "config_def": "overture_roads",
+        "alterations": {
+            "canonicalize": [
+                {
+                    "to": "name",
+                    "from": [
+                        "primary_name",
+                        "FULLRDNAME"
+                    ],
+                    "remove_prefix": []
+                }
+            ],
+            "vector_width": {
+                "attribute": "class",
+                "map": {
+                    "motorway": 11,
+                    "trunk": 11,
+                    "primary": 11,
+                    "secondary": 9,
+                    "tertiary": 7
+                },
+                "default": 4
+            }
+        }
     }
 }

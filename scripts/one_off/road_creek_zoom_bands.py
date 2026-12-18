@@ -3,7 +3,10 @@
 
 Zoomed out, only highways and the largest watercourses show; detail fills in as
 you zoom. Highways (motorway, trunk, primary) share one width. First used on
-grange, uppereelforum and bsfd; Scot approved the bands and widths.
+grange, uppereelforum and bsfd; Scot approved the bands and widths. The values
+come from the shared templates roads_banded, creeks_banded and
+overture_roads_banded, which new atlases' starters use directly; this script
+copies them into an older atlas's own layer and inlet entries.
 
     python3 scripts/atlas_config.py pull ATLAS -o /tmp/a.geojson
     python3 scripts/one_off/road_creek_zoom_bands.py /tmp/a.geojson /tmp/b.geojson
@@ -23,39 +26,44 @@ import copy
 import json
 from pathlib import Path
 
-# A hand-drawn line has no class or visibilityfilter: treat it as mid-level.
+CONFIG_DIR = Path(__file__).resolve().parents[2] / 'configuration'
+
+# The values live in the shared templates the starters use (roads_banded,
+# creeks_banded, overture_roads_banded), so new atlases and this script agree.
+# A hand-drawn line has no class: the templates treat it as residential.
 ROAD_CLASS = ["coalesce", ["get", "class"], "residential"]
-CREEK_SCALE = ["to-number", ["coalesce", ["get", "visibilityfilter"], 100000]]
-WIDTHS = {"attribute": "class",
-          "map": {"motorway": 11, "trunk": 11, "primary": 11, "secondary": 9, "tertiary": 7},
-          "default": 4}
+
+
+def _shared(name):
+    return json.loads((CONFIG_DIR / name).read_text())
 
 
 def road_band(classes):
     return ["match", ROAD_CLASS, classes, 1, 0]
 
 
-def creek_band(scale):
-    return ["case", [">=", CREEK_SCALE, scale], 1, 0]
+def banded_layers():
+    """{'roads': {...}, 'creeks': {...}}: the vis, paint and label_minzoom the
+    banded templates add on top of the plain roads and creeks."""
+    layers = _shared('shared_layers_config.json')
+    return {name: {k: copy.deepcopy(layers[f'{name}_banded'][k])
+                   for k in ('vis', 'paint', 'label_minzoom')}
+            for name in ('roads', 'creeks')}
+
+
+def widths():
+    return copy.deepcopy(_shared('shared_inlets_config.json')
+                         ['overture_roads_banded']['alterations']['vector_width'])
 
 
 def paints(secondary_is_major):
-    highways = ["motorway", "trunk", "primary"]
-    z10 = highways + ["secondary"]
-    z12 = z10 + ["tertiary"]
-    z13 = z12 + ["unclassified", "residential"]
-    width = ["get", "vector_width"]
-    return {
-        "roads": {
-            "line-width": ["interpolate", ["linear"], ["zoom"],
-                           8, ["*", width, 0.25], 12, ["*", width, 0.5], 16, width],
-            "line-opacity": ["step", ["zoom"], road_band(z10 if secondary_is_major else highways),
-                             10, road_band(z10), 12, road_band(z12), 13, road_band(z13), 15, 1]},
-        "creeks": {
-            "line-width": ["interpolate", ["linear"], ["zoom"], 11, width, 18, ["*", width, 3]],
-            "line-opacity": ["step", ["zoom"], creek_band(5000000), 10, creek_band(1000000),
-                             12, creek_band(250000), 13, creek_band(100000),
-                             14, creek_band(24000), 16, 1]}}
+    """The paint for roads and creeks; secondary roads also show from zoom 8
+    when the atlas has no highway."""
+    result = {name: banded['paint'] for name, banded in banded_layers().items()}
+    if secondary_is_major:
+        step = result['roads']['line-opacity']
+        step[2] = road_band(["motorway", "trunk", "primary", "secondary"])
+    return result
 
 
 def splice(text, old, new):
@@ -84,17 +92,18 @@ def apply(text, secondary_is_major=False):
     layers = props['layers']
     if isinstance(layers, list):
         layers = {layer['name']: layer for layer in layers}
+    banded = banded_layers()
     for name, paint in paints(secondary_is_major).items():
         new = copy.deepcopy(layers[name])
-        new['vis'] = {**new.get('vis', {}), "minzoom": 8, "maxzoom": 22}
+        new['vis'] = {**new.get('vis', {}), **banded[name]['vis']}
         new['paint'] = {**new.get('paint', {}), **paint}
-        new['label_minzoom'] = 13       # labels don't follow the bands
+        new['label_minzoom'] = banded[name]['label_minzoom']   # labels don't follow the bands
         text = splice(text, layers[name], new)
     inlet = props['assets']['public_roads']
     alterations = copy.deepcopy(inlet.get('alterations')
                                 or (inlet.get('config') or {}).get('alterations')
                                 or shared_alterations(inlet['config_def']))
-    alterations['vector_width'] = WIDTHS
+    alterations['vector_width'] = widths()
     text = splice(text, inlet, {**inlet, 'alterations': alterations})
     return add_show_user_location(text)
 
@@ -103,8 +112,7 @@ def shared_alterations(config_def):
     """The shared template's alterations, for an inlet with none of its own
     (every /create starter). An atlas's `alterations` replaces the template's
     whole block, so starting from {} would drop its canonicalize and filters."""
-    path = Path(__file__).resolve().parents[2] / 'configuration' / 'shared_inlets_config.json'
-    shared = json.loads(path.read_text())
+    shared = _shared('shared_inlets_config.json')
     template = shared.get(config_def) or shared.get('inlets', {}).get(config_def)
     if not template or 'alterations' not in template:
         raise SystemExit(f"public_roads has no alterations, and neither has the shared '{config_def}'")
