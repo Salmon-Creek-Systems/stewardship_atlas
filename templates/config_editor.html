@@ -128,7 +128,18 @@
             mode: 'tree', modes: ['tree', 'code', 'text'], search: true, history: true,
             sortObjectKeys: false, navigationBar: true, statusBar: true, indentation: 4,
             onChange: hideReview,
-            onError: function (err) {{ showStatus('Error: ' + err, 'error'); }}
+            onError: function (err) {{ showStatus('Error: ' + err, 'error'); }},
+            // Keep your place across modes: remember the tree node last clicked
+            // and the code cursor, and jump to it after a switch (keepPlace).
+            onEvent: function (node, event) {{
+                if (node && node.path && (event.type === 'click' || event.type === 'focus')) lastTreePath = node.path;
+            }},
+            onSelectionChange: function (start) {{ if (start && start.path) lastTreePath = start.path; }},
+            onTextSelectionChange: function (start) {{
+                lastCursor = start;
+                try {{ lastCodeText = sourceEditor.getText(); }} catch (e) {{ lastCodeText = null; }}
+            }},
+            onModeChange: keepPlace
         }});
         builtEditor = new JSONEditor(document.getElementById('built-editor'), {{
             mode: 'view', modes: ['view', 'preview'], search: true, sortObjectKeys: false,
@@ -188,6 +199,76 @@
     }}
 
     let lastCheck = null;
+
+    // --- Keeping your place when switching between tree and code modes ---
+    let lastTreePath = null, lastCursor = null, lastCodeText = null;
+
+    // Re-create JSON.stringify(value, null, indent), recording where each node
+    // starts and ends (1-based rows and columns, as JSONEditor's text API uses).
+    function jsonRanges(value, indent) {{
+        let text = '', row = 1, col = 1;
+        const ranges = [];
+        function emit(s) {{
+            text += s;
+            const lines = s.split('\n');
+            if (lines.length > 1) {{ row += lines.length - 1; col = lines[lines.length - 1].length + 1; }}
+            else col += s.length;
+        }}
+        function walk(v, path, depth, start) {{
+            start = start || {{ row: row, column: col }};
+            if (v !== null && typeof v === 'object') {{
+                const isArr = Array.isArray(v);
+                const keys = isArr ? v.map(function (_, i) {{ return i; }}) : Object.keys(v);
+                if (!keys.length) emit(isArr ? '[]' : '{{}}');
+                else {{
+                    emit(isArr ? '[' : '{{');
+                    keys.forEach(function (k, i) {{
+                        emit('\n' + ' '.repeat(indent * (depth + 1)));
+                        const keyStart = {{ row: row, column: col }};
+                        if (!isArr) emit(JSON.stringify(k) + ': ');
+                        walk(v[k], path.concat([k]), depth + 1, keyStart);
+                        if (i < keys.length - 1) emit(',');
+                    }});
+                    emit('\n' + ' '.repeat(indent * depth) + (isArr ? ']' : '}}'));
+                }}
+            }} else emit(JSON.stringify(v));
+            ranges.push({{ path: path, start: start, end: {{ row: row, column: col }} }});
+        }}
+        walk(value, [], 0);
+        return {{ text: text, ranges: ranges }};
+    }}
+
+    function samePath(a, b) {{
+        return a.length === b.length && a.every(function (x, i) {{ return String(x) === String(b[i]); }});
+    }}
+
+    function before(a, b) {{ return a.row < b.row || (a.row === b.row && a.column <= b.column); }}
+
+    function keepPlace(newMode, oldMode) {{
+        try {{
+            if (newMode === 'code' && oldMode === 'tree' && lastTreePath && lastTreePath.length) {{
+                const map = jsonRanges(sourceEditor.get(), 4);
+                if (map.text !== sourceEditor.getText()) return;   // formatted differently: don't guess
+                const hit = map.ranges.find(function (r) {{ return samePath(r.path, lastTreePath); }});
+                if (hit) sourceEditor.setTextSelection(hit.start, hit.end);
+            }} else if (newMode === 'tree' && oldMode === 'code' && lastCursor) {{
+                const map = jsonRanges(sourceEditor.get(), 4);
+                if (lastCodeText !== null && map.text !== lastCodeText) return;
+                // the deepest node whose text contains the cursor
+                let best = null;
+                map.ranges.forEach(function (r) {{
+                    if (before(r.start, lastCursor) && before(lastCursor, r.end)
+                        && (!best || r.path.length > best.path.length)) best = r;
+                }});
+                if (best && best.path.length) {{
+                    sourceEditor.setSelection({{ path: best.path }});
+                    const node = sourceEditor.node && sourceEditor.node.findNodeByPath(best.path);
+                    if (node) node.scrollTo();
+                    lastTreePath = best.path;
+                }}
+            }}
+        }} catch (e) {{ /* keeping your place is a convenience; never block the switch */ }}
+    }}
 
     function checkChanges() {{
         const doc = currentDoc();
