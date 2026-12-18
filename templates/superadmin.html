@@ -391,6 +391,13 @@ function renderAtlases(data) {
         }
         if (atlas.current_version) actions.appendChild(linkButton(atlas.links.public_console, 'Public'));
         actions.appendChild(linkButton(atlas.links.admin_console, 'Admin'));
+        var refresh = document.createElement('button');
+        refresh.type = 'button';
+        refresh.className = 'btn btn-sm';
+        refresh.textContent = 'Refresh';
+        refresh.title = 'Rebuild the console and publish a new version';
+        refresh.addEventListener('click', function() { refreshAtlas(atlas.name, refresh, meta); });
+        actions.appendChild(refresh);
         var del = document.createElement('button');
         del.type = 'button';
         del.className = 'btn btn-sm btn-danger';
@@ -423,6 +430,47 @@ function loadAtlases() {
             status.className = 'sa-status error';
             status.textContent = 'Could not list atlases: ' + err.message;
         });
+}
+
+// Refresh: rebuild the console and publish (a refresh_console job), then poll it.
+function refreshAtlas(name, button, meta) {
+    if (!confirm('Refresh ' + name + '?\n\nThis rebuilds its console and publishes a new version, ' +
+                 'so any unpublished changes in its staging copy go live too.')) return;
+    var before = meta.textContent;
+    button.disabled = true;
+    meta.textContent = 'refreshing…';
+    function fail(message) {
+        button.disabled = false;
+        meta.textContent = before;
+        alert('Could not refresh ' + name + ': ' + message);
+    }
+    fetch('/api/superadmin/atlases/' + encodeURIComponent(name) + '/refresh', {
+        method: 'POST', credentials: 'same-origin'
+    }).then(function(r) {
+        return r.json().catch(function() { return {}; }).then(function(body) {
+            if (!r.ok) throw new Error(body.detail || body.error || ('HTTP ' + r.status));
+            return body;
+        });
+    }).then(function(started) {
+        var url = '/api/job-status?swale=' + encodeURIComponent(name) + '&id=' + encodeURIComponent(started.job_id);
+        (function poll() {
+            setTimeout(function() {
+                fetch(url, { credentials: 'same-origin' }).then(function(r) { return r.json(); }).then(function(job) {
+                    var lines = job.progress || [];
+                    if (job.state === 'succeeded') {
+                        button.disabled = false;
+                        meta.textContent = 'refreshed just now';
+                        meta.title = job.result || '';
+                    } else if (job.state === 'failed') {
+                        fail((job.error || 'the job failed').split('\n')[0]);
+                    } else {
+                        if (lines.length) meta.textContent = lines[lines.length - 1][1].toLowerCase() + '…';
+                        poll();
+                    }
+                }, function() { poll(); });
+            }, 2000);
+        })();
+    }).catch(function(err) { fail(err.message); });
 }
 
 function restoreAtlas(name, button) {

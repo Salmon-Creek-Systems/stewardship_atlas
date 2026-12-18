@@ -118,7 +118,8 @@ def expected_steps(starter: dict) -> int:
             + 2 * len(inlets)                   # fetching, finished
             + len(vector_layers)                # one refresh line each
             + len(deferred_outlets(assets))
-            + 2 * len(outlets_to_build(assets)))
+            + 2 * len(outlets_to_build(assets))
+            + 2)                                # the first publish: started, published
 
 
 def email_address(slug: str) -> str:

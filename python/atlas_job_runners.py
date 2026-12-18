@@ -106,11 +106,47 @@ def run_delete_layer(job, report):
         return f"Layer '{layer}' deleted; rebuilt {', '.join(plan.get('materialized') or []) or 'nothing'}."
 
 
+def _publish(job, report, what):
+    """Publish a version in its own session, after the one that wrote staging
+    has closed: publish promotes what that session wrote back to S3."""
+    import versioning
+    report(f"Publishing {what}")
+    with _session(job, wanted=asset_inputs.wanted(asset_inputs.publish_inputs())) as session:
+        result = versioning.publish_new_version(session.config)
+    version = result.get('version') if isinstance(result, dict) else result
+    report(f"Published version {version}")
+    return version
+
+
 def run_create_atlas(job, report):
+    import logging
     import atlas_create
     # Opens its own session: there is no config to hydrate yet.
-    return atlas_create.create(job, report,
-                               wait=BOX_LEASE_WAIT if job.get('target') == 'box' else 0.0)
+    message = atlas_create.create(job, report,
+                                  wait=BOX_LEASE_WAIT if job.get('target') == 'box' else 0.0)
+    # A first version, so current/ exists and the console's links to the
+    # published pages work from the start. A failure leaves the atlas made.
+    try:
+        _publish(job, report, 'the first version')
+    except Exception as exc:
+        logging.getLogger(__name__).exception(f"first publish of {job['atlas']} failed")
+        report(f"Warning: the first publish failed ({exc}); publish from the admin console")
+    return message
+
+
+def run_refresh_console(job, report):
+    """Rebuild the console, then publish: the superadmin page's Refresh. The
+    console bakes in the outlets and versions it finds, and publishing puts it
+    (and the atlas's STAC catalog, and the site catalog) live."""
+    import atlas
+    report("Rebuilding the console")
+    with _session(job, inputs=lambda c: asset_inputs.asset_inputs(c, 'console')) as session:
+        if 'console' not in (session.config.get('assets') or {}):
+            raise ValueError(f"atlas '{job['atlas']}' has no console asset")
+        atlas.materialize(session.config, 'console')
+    report("Console rebuilt")
+    version = _publish(job, report, 'a new version')
+    return f"Console rebuilt and published as {version}"
 
 
 RUNNERS = {
@@ -123,4 +159,5 @@ RUNNERS = {
     'refresh_layer': run_refresh_layer,
     'publish': run_publish,
     'slides': run_slides,
+    'refresh_console': run_refresh_console,
 }

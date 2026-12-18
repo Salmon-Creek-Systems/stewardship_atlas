@@ -63,7 +63,8 @@ class TestPure(unittest.TestCase):
 
     def test_expected_steps(self):
         # structure 2 + email 1 + inlet 2 + vector layers 2 + deferred 1 + outlets 2*3
-        self.assertEqual(atlas_create.expected_steps(STARTER), 14)
+        # + the first publish 2 (the job runner's, after the create)
+        self.assertEqual(atlas_create.expected_steps(STARTER), 16)
 
     def test_every_real_starter_has_an_estimate(self):
         for path in sorted((REPO / 'configuration').glob('*_starter.json')):
@@ -107,7 +108,8 @@ class TestRegisterEmail(unittest.TestCase):
 def job(**params):
     base = {'slug': 'newatlas', 'name': 'New Atlas', 'starter': 'simple', 'bbox': BBOX,
             'default_h3_resolution': 8, 'register_email': False}
-    return {'id': 'j1', 'kind': 'create_atlas', 'target': 'box', 'params': {**base, **params}}
+    return {'id': 'j1', 'atlas': 'newatlas', 'kind': 'create_atlas', 'target': 'box',
+            'params': {**base, **params}}
 
 
 class TestCreate(unittest.TestCase):
@@ -161,9 +163,49 @@ class TestCreate(unittest.TestCase):
         self.assertIn('Deferred runbook (PDF outlets are materialized on request)', self.lines)
         self.assertEqual(self.lines[-1], 'Finished console')
 
-    def test_the_estimate_matches_a_create_without_an_upload(self):
-        self.run_create()
+    def run_job(self, publish=None):
+        """The whole create_atlas job, as the worker runs it: the create, then
+        the first publish in a second session."""
+        import atlas_job_runners
+        published = []
+
+        def fake_publish(config):
+            if publish:
+                publish()
+            published.append(config)
+            return {'version': 'v1'}
+        with patch('versioning.publish_new_version', fake_publish), \
+                patch('atlas_job_runners._session', lambda job, **kw: self.publish_session()):
+            result = atlas_job_runners.run_create_atlas(job(), self.lines.append)
+        return result, published
+
+    def publish_session(self):
+        from contextlib import contextmanager
+        from types import SimpleNamespace
+
+        @contextmanager
+        def session():
+            yield SimpleNamespace(config={'name': 'newatlas'})
+        return session()
+
+    def test_the_estimate_matches_a_create_job_without_an_upload(self):
+        self.run_job()
         self.assertEqual(len(self.lines), atlas_create.expected_steps(STARTER))
+
+    def test_the_job_publishes_a_first_version_after_the_create(self):
+        result, published = self.run_job()
+        self.assertEqual(len(published), 1)
+        self.assertEqual(self.lines[-2:], ['Publishing the first version', 'Published version v1'])
+        self.assertLess(self.lines.index('Finished console'), self.lines.index('Publishing the first version'))
+        self.assertIn('created', result)
+
+    def test_a_failed_first_publish_leaves_the_atlas_made(self):
+        def boom():
+            raise RuntimeError('S3 is down')
+        result, published = self.run_job(publish=boom)
+        self.assertEqual(published, [])
+        self.assertIn('created', result)
+        self.assertTrue(self.lines[-1].startswith('Warning: the first publish failed (S3 is down)'))
 
     def test_an_existing_atlas_is_refused_before_anything_runs(self):
         self.seeded = True

@@ -1183,6 +1183,28 @@ async def superadmin_restore_atlas(atlas: str, request: Request):
     return result
 
 
+@app.post("/superadmin/atlases/{atlas}/refresh")
+async def superadmin_refresh_atlas(atlas: str, request: Request):
+    """Rebuild the atlas's console and publish a new version, as a job
+    (atlas_job_runners.run_refresh_console): the console picks up the outlets
+    and versions there are now, and publishing puts it live with the atlas's
+    STAC catalog and the site catalog. Poll /job-status?swale={atlas}."""
+    import atlas_delete
+    try:
+        deleted = atlas_delete.deleted_info(atlas, atlas_store._s3())
+    except Exception as exc:
+        logging.warning(f"refresh {atlas}: could not read the deleted marker: {exc}")
+        deleted = None
+    if deleted is not None:
+        raise HTTPException(status_code=409, detail=f"{atlas} is deleted. Restore it first.")
+    with _config_session(atlas, "refresh console") as session:
+        config = session.config
+    claims = webapp_auth.session_claims(request) or {}
+    logging.info(f"superadmin: {claims.get('email') or claims.get('cognito:username')} "
+                 f"refreshed {atlas}")
+    return _started(submit_job(config, 'refresh_console'))
+
+
 def _superadmin_actor(request: Request, payload: DeleteAtlasRequest, atlas: str) -> str:
     """Who is asking, after checking the body repeats the atlas name."""
     if payload.confirm != atlas:

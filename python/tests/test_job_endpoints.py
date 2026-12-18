@@ -166,6 +166,48 @@ class TestPublishAndStatus(JobEndpointTest):
         self.assertEqual(self.client.get("/job-status?swale=testatlas&id=nope").status_code, 404)
 
 
+class TestRefreshConsole(JobEndpointTest):
+    """Superadmin's Refresh: one lambda job that rebuilds the console and publishes."""
+
+    def setUp(self):
+        super().setUp()
+        p = patch('atlas_store._s3', lambda: self.s3)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_refresh_is_a_lambda_job(self):
+        url, body = self.queue_of(self.client.post('/superadmin/atlases/testatlas/refresh'))
+        self.assertEqual(url, 'q-jobs')
+        self.assertEqual(self.status(body['job_id'])['kind'], 'refresh_console')
+
+    def test_a_deleted_atlas_is_refused(self):
+        self.s3.put_object(Bucket='privb', Key='testatlas/deleted.json', Body=b'{"deleted_at": "x"}')
+        with patch.dict(os.environ, {'ATLAS_PRIVATE_BUCKET': 'privb'}):
+            r = self.client.post('/superadmin/atlases/testatlas/refresh')
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(self.sqs.sent, [])
+
+    def test_the_runner_rebuilds_the_console_then_publishes(self):
+        from contextlib import contextmanager
+        from types import SimpleNamespace
+        import atlas_job_runners
+        calls, lines = [], []
+
+        @contextmanager
+        def session(job, **kw):
+            calls.append('session')
+            yield SimpleNamespace(config={'name': 'testatlas', 'assets': {'console': {}}})
+        with patch('atlas_job_runners._session', session), \
+                patch('atlas.materialize', lambda c, name: calls.append(f'materialize {name}')), \
+                patch('versioning.publish_new_version', lambda c: calls.append('publish') or {'version': 'v9'}):
+            result = atlas_job_runners.run_refresh_console(
+                {'id': 'j', 'atlas': 'testatlas', 'kind': 'refresh_console', 'params': {}}, lines.append)
+        # Two sessions: publish promotes what the first one wrote back.
+        self.assertEqual(calls, ['session', 'materialize console', 'session', 'publish'])
+        self.assertIn('v9', result)
+        self.assertEqual(lines[-1], 'Published version v9')
+
+
 class TestCreateAtlas(JobEndpointTest):
     """POST /create_atlas becomes a create_atlas job on the box queue."""
     BBOX = {"west": -124.0, "east": -123.8, "south": 40.16, "north": 40.26}
