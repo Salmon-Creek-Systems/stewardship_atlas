@@ -297,6 +297,12 @@ map.on('load', async () => {
     // Add legend after all layers exist (including dynamically-added COG layers)
     const legendControl = new MaplibreLegendControl.MaplibreLegendControl(LEGEND_TARGETS, {reverseOrder: false, title: 'Visibility'});
     map.addControl(legendControl, 'bottom-left');
+    // "Only rendered" is refreshed on moveend, which comes before a move's vector
+    // tiles (in_outlets) have loaded, so tiled layers would drop out of the list
+    // until the next move. Refresh it again once the map settles.
+    if (Object.values(map.getStyle().sources).some(s => s.type === 'vector')) {
+        map.on('idle', () => legendControl.updateLegendControl());
+    }
 
     // Move the basemap picker into the Visibility panel, under its title. Moving the
     // node keeps the change listener initializeBasemapSwitching already attached.

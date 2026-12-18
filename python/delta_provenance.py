@@ -254,29 +254,29 @@ def applied_deltas(deltas_root: Path, layers: Optional[List[str]] = None) -> Ite
                    'provenance': read(path, fc)}
 
 
-def layers_changed_since(deltas_root: Path, since_version: Optional[str],
+def layers_changed_since(delta_keys, since_version: Optional[str],
                          layers: Optional[List[str]] = None) -> List[str]:
     """Layers with an applied delta written after ``since_version``; all with any if None.
 
-    Reads filenames only: a layer's base delta (an inlet run) can be hundreds
-    of megabytes, and the write time in the name is enough to place a delta
-    before or after a publish. Used by publish to decide which derived files
-    (vector tiles) must be rebuilt so the version is consistent with itself.
+    ``delta_keys`` are paths or S3 keys ending ``deltas/{layer}/work/{file}``,
+    in practice the private bucket's listing: the archive is never hydrated
+    into a session (atlas_workspace.is_archive_path), so local files would
+    show only what the current worker wrote. Filenames are enough: the write
+    time in the name places a delta before or after a publish. Used by publish
+    to rebuild derived files (vector tiles) so a version is consistent with itself.
     """
     since = parse_version(since_version) if since_version else None
-    deltas_root = Path(deltas_root)
-    if not deltas_root.exists():
-        return []
-    changed = []
-    for layer_dir in sorted(p for p in deltas_root.iterdir() if p.is_dir()):
-        if layers is not None and layer_dir.name not in layers:
+    changed = set()
+    for key in delta_keys:
+        parts = str(key).split('/')
+        if len(parts) < 4 or parts[-4] != 'deltas' or parts[-2] != 'work':
             continue
-        work = layer_dir / 'work'
-        if not work.is_dir():
+        layer = parts[-3]
+        if layer in changed or (layers is not None and layer not in layers):
             continue
-        for path in work.glob('*.geojson'):
-            ts = parse_filename(path)['timestamp']
-            if since is None or (ts is not None and ts > since):
-                changed.append(layer_dir.name)
-                break
-    return changed
+        if not parts[-1].endswith('.geojson'):
+            continue
+        ts = parse_filename(Path(parts[-1]))['timestamp']
+        if since is None or (ts is not None and ts > since):
+            changed.add(layer)
+    return sorted(changed)

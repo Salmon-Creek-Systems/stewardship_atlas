@@ -174,22 +174,20 @@ class TestOutletInputChecks(unittest.TestCase):
 
 
 class TestLayersChangedSince(unittest.TestCase):
-    def test_reads_filename_times_of_applied_deltas(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for layer, name in [('roads', 'webedit__20261210_120000__create.geojson'),
-                                ('creeks', 'nhd__20261201_120000__create.geojson'),
-                                ('parcels', 'webedit__20261215_120000__create.geojson')]:
-                work = root / layer / 'work'
-                work.mkdir(parents=True)
-                (work / name).write_text('{}')
-            # pending (not applied) deltas don't count
-            (root / 'creeks' / 'webedit__20261216_120000__create.geojson').write_text('{}')
-            since = '2026-12-05_12-00-00'
-            self.assertIsNotNone(delta_provenance.parse_version(since), 'version format drifted')
-            self.assertEqual(delta_provenance.layers_changed_since(root, since, ['roads', 'creeks']), ['roads'])
-            self.assertEqual(sorted(delta_provenance.layers_changed_since(root, None)),
-                             ['creeks', 'parcels', 'roads'])
+    def test_reads_filename_times_of_archived_deltas(self):
+        keys = [
+            'demo/staging/deltas/roads/work/webedit__20261210_120000__create.geojson',
+            'demo/staging/deltas/creeks/work/nhd__20261201_120000__create.geojson',
+            'demo/staging/deltas/parcels/work/webedit__20261215_120000__create.geojson',
+            # pending (not applied yet) and rejected deltas don't count
+            'demo/staging/deltas/creeks/webedit__20261216_120000__create.geojson',
+            'demo/staging/deltas/creeks/rejected/webedit__20261216_120000__create.geojson',
+        ]
+        since = '2026-12-05_12-00-00'
+        self.assertIsNotNone(delta_provenance.parse_version(since), 'version format drifted')
+        self.assertEqual(delta_provenance.layers_changed_since(keys, since, ['roads', 'creeks']), ['roads'])
+        self.assertEqual(delta_provenance.layers_changed_since(keys, since), ['parcels', 'roads'])
+        self.assertEqual(delta_provenance.layers_changed_since(keys, None), ['creeks', 'parcels', 'roads'])
 
 
 class TestPublish(unittest.TestCase):
