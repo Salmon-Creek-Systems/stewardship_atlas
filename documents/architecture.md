@@ -195,6 +195,14 @@ flowchart TB
 
 - **Tiers:** `public`, `internal` and `admin` per layer and per outlet.
   `admin` aliases `internal` for data: each atlas has one private tier.
+  Visibility has two tiers, public and members; admin is a capability (what
+  you may change), not a tier of what you may see. A published version is
+  meant to be usable at both tiers
+  ([data_architecture.md](data_architecture.md#versions-and-publish)).
+- **Gap (2026-12):** a version's private layers and outlets are archived in
+  the private bucket but not served, so members see private data only in
+  staging. Designed fix:
+  [development/versions_and_access_design.md](development/versions_and_access_design.md).
 - **Public** outlets of published versions are in the outlets bucket and need
   no login. Everything under `/{atlas}/staging/` needs that atlas's signed
   cookies.

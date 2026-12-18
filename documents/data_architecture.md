@@ -146,6 +146,21 @@ explicit refresh or publish. Bulk sources default to accumulate.
 
 ## Versions and publish
 
+**A version is a complete, usable snapshot of the atlas**: every layer and
+outlet as it stood at publish, at every access tier. Anyone can open a
+version's public part; a member of the atlas can open all of it, public and
+private. Private data is part of the version, not an exception to it, and is
+often the most important part. A version whose private data exists only as an
+archive nobody can open is incomplete. `staging` is the working copy, not a
+substitute for a version: a member should never need staging to see published
+data. Visibility has two tiers, public and members; *admin* is a capability
+(what you may change), not a tier of what you may see.
+
+> **Transition (2026-12):** publish stores a version's private layers and
+> outlets but serves only its public part, so members can see private data
+> only in staging. The fix is designed in
+> [development/versions_and_access_design.md](development/versions_and_access_design.md).
+
 `staging` is the one editable copy of the dataswale. A **version** is a
 frozen, timestamped snapshot of staging, recorded as a STAC catalog under
 `{atlas}/catalog/`; the newest is served at `{atlas}/current/` and every

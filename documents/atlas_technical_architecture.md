@@ -19,7 +19,7 @@ Here are some ideas and components we'll work with a lot. We'll delve more deepl
 * ***Eddy:*** A job which processes a layer in a Dataswale into a new layer. Example: Add h3 indexes to each feature in Roads layer. 
 * ***Outlet***: A job which generates some external artifact or representation from a Dataswale. Example: Export Roads and Hills as GeoDF
 * ***Atlas***: a specific configuration and implementation of all the above. Example: A Fire Atlas maintained and used by a locel fire safe council.
-* ***Version***: A frozen, timestamped snapshot of the dataswale. `staging` is the one editable copy (the "working copy"); publishing freezes it as-is — no computation runs at publish time. A version may not include every outlet artifact (see `versioned_outlets` copy filter) but always contains everything needed to regenerate them, including the full delta history.
+* ***Version***: A frozen, timestamped, complete and usable snapshot of the dataswale, at every access tier: anyone can use its public part, an atlas member all of it. Private data is part of the version, not an exception (see [data_architecture.md](data_architecture.md#versions-and-publish)). `staging` is the one editable copy (the "working copy"); publishing freezes it as-is — no computation runs at publish time. A version may not include every outlet artifact (see `versioned_outlets` copy filter) but always contains everything needed to regenerate them, including the full delta history.
 * ***Region***: A named polygon feature (currently required to form a bounding box) which may have defined adjacencies.
 
 # Configuration

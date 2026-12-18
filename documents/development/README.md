@@ -8,6 +8,7 @@ the time it was made. For how the system works *now*, start with
 |---|---|
 | [simplification_review.md](simplification_review.md) | **Current** (2026-12-04): simplification ideas after the migration; nothing started |
 | [atlas-clustering-design.md](atlas-clustering-design.md) | **Current**: neighborhood clustering layer, draft 1 |
+| [versions_and_access_design.md](versions_and_access_design.md) | **Current** (2026-12-18): two visibility tiers; serve a version's private part to members; design only |
 | [federation_v2_design.md](federation_v2_design.md) | **Current**: design only, post-cloud (#224) |
 | [homepage_design.md](homepage_design.md) | Overlook progress page; spike built for kennedy |
 | [abi_demo.md](abi_demo.md) | Biochar suitability tool. Its API routes read the box's disk and need porting (see the simplification review, A3) |
