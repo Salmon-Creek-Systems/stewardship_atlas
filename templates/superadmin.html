@@ -20,6 +20,9 @@
         }
         .sa-status { font-size: 13px; color: var(--text-muted); padding: 12px 0; }
         .sa-status.error { color: #b91c1c; }
+        #sa-note { color: var(--text); }
+        .atlas-tag-deleted { color: #b91c1c; border-color: #fca5a5; }
+        .layer-row.is-deleted .layer-name { color: var(--text-muted); }
         #da-go:not(:disabled) { background: var(--red); border-color: var(--red); color: #fff; }
         .invite-link { display: flex; gap: 6px; margin-top: 4px; }
         .invite-link .field-input { font-family: var(--mono); font-size: 12px; }
@@ -68,6 +71,7 @@
 
     <main class="main" id="main-content">
         <div class="panel-label" id="panel-label">Atlases</div>
+        <div class="sa-status" id="sa-note" hidden></div>
         <div class="sa-status" id="sa-status">Loading atlases…</div>
         <ul class="layer-list" id="atlas-list"></ul>
     </main>
@@ -112,18 +116,27 @@
   </div>
 </div>
 
-<!-- Delete atlas (atlas_delete.py): POST /api/superadmin/atlases/{name}/delete, scs-admin only. -->
+<!-- Delete atlas (atlas_delete.py), scs-admin only: /delete takes it offline and keeps
+     its data; /purge deletes a deleted atlas permanently. -->
 <div id="delete-modal" class="modal-backdrop" hidden>
   <div class="modal" role="dialog" aria-labelledby="da-title">
     <div class="modal-head">
-      <h3 id="da-title" class="modal-title">Delete <span id="da-name"></span>?</h3>
+      <h3 id="da-title" class="modal-title">Delete <span id="da-name"></span><span id="da-perm" hidden> permanently</span>?</h3>
     </div>
-    <p style="margin:4px 0 0;">This removes the whole atlas: its published pages and STAC catalog,
-       its staging copy with every layer, delta and config, its archived versions and jobs,
-       and its entry in the site catalog.</p>
-    <p style="margin:8px 0 0; color: var(--text-muted);">Both buckets keep old versions
-       (private 365 days, published 90 days), so it can be restored by hand within that time.
-       Its Cognito groups, its email address and any <code>configuration/</code> file in git are left alone.</p>
+    <div id="da-soft-text">
+      <p style="margin:4px 0 0;">This takes the atlas offline: its published pages and its entry in
+         the site STAC catalog go, and it&rsquo;s listed here as deleted.</p>
+      <p style="margin:8px 0 0; color: var(--text-muted);">Its data stays: staging with every layer,
+         delta and config, its archived versions and jobs. You can <strong>Restore</strong> it, or
+         delete it permanently later.</p>
+    </div>
+    <div id="da-purge-text" hidden>
+      <p style="margin:4px 0 0;">This removes everything that&rsquo;s left of the atlas: its staging
+         copy with every layer, delta and config, its archived versions and jobs.</p>
+      <p style="margin:8px 0 0; color: var(--text-muted);">Both buckets keep old versions
+         (private 365 days, published 90 days), so it can still be restored by hand within that time.
+         Its Cognito groups, its email address and any <code>configuration/</code> file in git are left alone.</p>
+    </div>
     <label class="field-label" for="da-confirm">Type <strong id="da-name2"></strong> to confirm</label>
     <input id="da-confirm" class="field-input" type="text" autocomplete="off" spellcheck="false">
     <div id="da-status" class="modal-status"></div>
@@ -142,10 +155,16 @@ var openDelete;
     var input = document.getElementById('da-confirm');
     var go = document.getElementById('da-go');
     var status = document.getElementById('da-status');
-    var current = null, row = null, busy = false;
+    var current = null, row = null, busy = false, mode = 'delete';
 
-    openDelete = function(name, li) {
-        current = name; row = li; busy = false;
+    // mode: 'delete' (offline, kept) or 'purge' (permanent, only once deleted).
+    openDelete = function(name, li, how) {
+        current = name; row = li; busy = false; mode = how || 'delete';
+        var purge = mode === 'purge';
+        document.getElementById('da-perm').hidden = !purge;
+        document.getElementById('da-soft-text').hidden = purge;
+        document.getElementById('da-purge-text').hidden = !purge;
+        go.textContent = purge ? 'Delete permanently' : 'Delete atlas';
         document.getElementById('da-name').textContent = name;
         document.getElementById('da-name2').textContent = name;
         input.value = ''; input.disabled = false;
@@ -165,7 +184,7 @@ var openDelete;
         return Object.keys(deleted || {}).reduce(function(n, k) { return n + deleted[k]; }, 0);
     }
     function pass(name, soFar) {
-        return fetch('/api/superadmin/atlases/' + encodeURIComponent(name) + '/delete', {
+        return fetch('/api/superadmin/atlases/' + encodeURIComponent(name) + '/' + mode, {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ confirm: name })
@@ -191,12 +210,12 @@ var openDelete;
         pass(name, 0).then(function(done) {
             busy = false;
             document.getElementById('da-cancel').disabled = false;
-            if (row) row.remove();
-            var label = document.getElementById('panel-label');
-            label.textContent = label.textContent.replace(/\((\d+)\)/, function(_, n) { return '(' + (n - 1) + ')'; });
-            status.textContent = 'Deleted ' + name + ' (' + done.files + ' files). ' +
-                (done.result.invalidation && done.result.invalidation.indexOf('not allowed') === 0
-                    ? 'Cached pages may show for a while.' : '');
+            loadAtlases();
+            var cached = done.result.invalidation && done.result.invalidation.indexOf('not allowed') === 0
+                ? ' Cached pages may show for a while.' : '';
+            status.textContent = (mode === 'purge'
+                ? 'Deleted ' + name + ' permanently (' + done.files + ' files).'
+                : 'Deleted ' + name + ': offline, data kept.') + cached;
             document.getElementById('da-cancel').textContent = 'Close';
         }).catch(function(err) {
             busy = false;
@@ -308,6 +327,7 @@ function linkButton(href, text) {
 function renderAtlases(data) {
     var status = document.getElementById('sa-status');
     var list = document.getElementById('atlas-list');
+    list.innerHTML = '';
     var atlases = data.atlases || [];
     var label = document.getElementById('panel-label');
     label.textContent = 'Atlases (' + atlases.length + ')' + (data.env ? ' · ' + data.env : '');
@@ -321,7 +341,13 @@ function renderAtlases(data) {
         var name = document.createElement('span');
         name.className = 'layer-name';
         name.textContent = atlas.name;
-        if (!atlas.active) {
+        if (atlas.deleted) {
+            li.classList.add('is-deleted');
+            var dtag = document.createElement('span');
+            dtag.className = 'atlas-tag atlas-tag-deleted';
+            dtag.textContent = 'deleted';
+            name.appendChild(dtag);
+        } else if (!atlas.active) {
             var tag = document.createElement('span');
             tag.className = 'atlas-tag';
             tag.textContent = 'not active';
@@ -332,14 +358,37 @@ function renderAtlases(data) {
 
         var meta = document.createElement('span');
         meta.className = 'atlas-meta';
-        meta.textContent = atlas.current_version
-            ? 'published ' + formatDate(atlas.published_at)
-            : 'never published';
-        if (atlas.current_version) meta.title = 'Version ' + atlas.current_version;
+        if (atlas.deleted) {
+            meta.textContent = 'deleted ' + formatDate(atlas.deleted.deleted_at);
+            if (atlas.deleted.deleted_by) meta.title = 'by ' + atlas.deleted.deleted_by;
+        } else {
+            meta.textContent = atlas.current_version
+                ? 'published ' + formatDate(atlas.published_at)
+                : 'never published';
+            if (atlas.current_version) meta.title = 'Version ' + atlas.current_version;
+        }
         li.appendChild(meta);
 
         var actions = document.createElement('div');
         actions.className = 'layer-actions';
+        if (atlas.deleted) {
+            var restoreBtn = document.createElement('button');
+            restoreBtn.type = 'button';
+            restoreBtn.className = 'btn btn-sm';
+            restoreBtn.textContent = 'Restore';
+            restoreBtn.addEventListener('click', function() { restoreAtlas(atlas.name, restoreBtn); });
+            actions.appendChild(restoreBtn);
+            actions.appendChild(linkButton(atlas.links.admin_console, 'Admin'));
+            var purge = document.createElement('button');
+            purge.type = 'button';
+            purge.className = 'btn btn-sm btn-danger';
+            purge.textContent = 'Delete permanently';
+            purge.addEventListener('click', function() { openDelete(atlas.name, li, 'purge'); });
+            actions.appendChild(purge);
+            li.appendChild(actions);
+            list.appendChild(li);
+            return;
+        }
         if (atlas.current_version) actions.appendChild(linkButton(atlas.links.public_console, 'Public'));
         actions.appendChild(linkButton(atlas.links.admin_console, 'Admin'));
         var del = document.createElement('button');
@@ -359,19 +408,45 @@ function renderAtlases(data) {
     });
 }
 
-fetch('/api/superadmin/atlases', { credentials: 'same-origin' })
-    .then(function(r) {
-        return r.json().then(function(body) {
-            if (!r.ok) throw new Error(body.error || body.detail || ('HTTP ' + r.status));
+function loadAtlases() {
+    return fetch('/api/superadmin/atlases', { credentials: 'same-origin' })
+        .then(function(r) {
+            return r.json().then(function(body) {
+                if (!r.ok) throw new Error(body.error || body.detail || ('HTTP ' + r.status));
+                return body;
+            });
+        })
+        .then(renderAtlases)
+        .catch(function(err) {
+            var status = document.getElementById('sa-status');
+            status.hidden = false;
+            status.className = 'sa-status error';
+            status.textContent = 'Could not list atlases: ' + err.message;
+        });
+}
+
+function restoreAtlas(name, button) {
+    if (!confirm('Restore ' + name + '? It stays offline until it is published again.')) return;
+    button.disabled = true;
+    fetch('/api/superadmin/atlases/' + encodeURIComponent(name) + '/restore', {
+        method: 'POST', credentials: 'same-origin'
+    }).then(function(r) {
+        return r.json().catch(function() { return {}; }).then(function(body) {
+            if (!r.ok) throw new Error(body.detail || body.error || ('HTTP ' + r.status));
             return body;
         });
-    })
-    .then(renderAtlases)
-    .catch(function(err) {
-        var status = document.getElementById('sa-status');
-        status.className = 'sa-status error';
-        status.textContent = 'Could not list atlases: ' + err.message;
+    }).then(function() {
+        var note = document.getElementById('sa-note');
+        note.hidden = false;
+        note.textContent = 'Restored ' + name + '. Publish it from its admin console to put it back online.';
+        loadAtlases();
+    }).catch(function(err) {
+        button.disabled = false;
+        alert('Could not restore ' + name + ': ' + err.message);
     });
+}
+
+loadAtlases();
 </script>
 </body>
 </html>

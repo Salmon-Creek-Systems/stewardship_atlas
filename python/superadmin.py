@@ -38,9 +38,12 @@ def atlas_summary(name, client, private_bucket, outlets_bucket):
         raise
     pointer = atlas_store.get_json(outlets_bucket, atlas_store.pointer_key(name),
                                    client=client) or {}
+    deleted = atlas_store.get_json(private_bucket, f"{name}/deleted.json", client=client)
     return {
         'name': name,
         'active': name in config_checks.ACTIVE_ATLASES,
+        # Deleted but kept (atlas_delete.soft_delete): {deleted_at, deleted_by}.
+        'deleted': deleted,
         'staging_modified': _iso(head.get('LastModified')),
         'current_version': pointer.get('version'),
         'published_at': pointer.get('published_at'),
@@ -52,10 +55,11 @@ def atlas_summary(name, client, private_bucket, outlets_bucket):
 
 
 def list_atlases(client, private_bucket, outlets_bucket, workers=16):
-    """Every atlas in this deployment, active ones first, then by name."""
+    """Every atlas in this deployment: active ones first, then by name, deleted
+    (kept) ones last."""
     names = atlas_store.list_prefixes(private_bucket, client=client)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         rows = pool.map(lambda n: atlas_summary(n, client, private_bucket, outlets_bucket),
                         names)
         found = [row for row in rows if row]
-    return sorted(found, key=lambda row: (not row['active'], row['name']))
+    return sorted(found, key=lambda row: (bool(row['deleted']), not row['active'], row['name']))

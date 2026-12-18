@@ -1137,24 +1137,58 @@ class DeleteAtlasRequest(BaseModel):
 
 @app.post("/superadmin/atlases/{atlas}/delete")
 async def superadmin_delete_atlas(atlas: str, payload: DeleteAtlasRequest, request: Request):
-    """Delete a whole atlas (atlas_delete.py). The body must repeat the name.
+    """Delete an atlas: take it offline and mark it deleted, keeping its data
+    (atlas_delete.soft_delete). The body must repeat the name.
 
     The path parameter is ``atlas``, not ``swalename``, on purpose: the auth
     then sees a route that names no atlas, so only scs-admin may call it, and
-    an atlas's own admins can't delete it. A large atlas answers
-    ``done: false``; call again until it says ``done: true``.
+    an atlas's own admins can't. A large atlas answers ``done: false``; call
+    again until it says ``done: true``. The same goes for /purge and /restore.
     """
     import atlas_delete
-    if payload.confirm != atlas:
-        raise HTTPException(status_code=400, detail=f"Type the atlas name ({atlas}) to confirm.")
-    claims = webapp_auth.session_claims(request) or {}
-    who = claims.get('email') or claims.get('cognito:username') or 'unknown'
+    who = _superadmin_actor(request, payload, atlas)
+    try:
+        result = await asyncio.to_thread(atlas_delete.soft_delete, atlas, atlas_store._s3(),
+                                         deleted_by=who)
+    except atlas_delete.DeleteError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+    logging.warning(f"superadmin: {who} deleted atlas {atlas} (kept): {result}")
+    return result
+
+
+@app.post("/superadmin/atlases/{atlas}/purge")
+async def superadmin_purge_atlas(atlas: str, payload: DeleteAtlasRequest, request: Request):
+    """Delete a deleted atlas permanently (atlas_delete.delete_atlas)."""
+    import atlas_delete
+    who = _superadmin_actor(request, payload, atlas)
     try:
         result = await asyncio.to_thread(atlas_delete.delete_atlas, atlas, atlas_store._s3())
     except atlas_delete.DeleteError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc))
-    logging.warning(f"superadmin: {who} deleted atlas {atlas}: {result}")
+    logging.warning(f"superadmin: {who} permanently deleted atlas {atlas}: {result}")
     return result
+
+
+@app.post("/superadmin/atlases/{atlas}/restore")
+async def superadmin_restore_atlas(atlas: str, request: Request):
+    """Unmark a deleted atlas (atlas_delete.restore); publish puts it back online."""
+    import atlas_delete
+    claims = webapp_auth.session_claims(request) or {}
+    who = claims.get('email') or claims.get('cognito:username') or 'unknown'
+    try:
+        result = await asyncio.to_thread(atlas_delete.restore, atlas, atlas_store._s3())
+    except atlas_delete.DeleteError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+    logging.warning(f"superadmin: {who} restored atlas {atlas}")
+    return result
+
+
+def _superadmin_actor(request: Request, payload: DeleteAtlasRequest, atlas: str) -> str:
+    """Who is asking, after checking the body repeats the atlas name."""
+    if payload.confirm != atlas:
+        raise HTTPException(status_code=400, detail=f"Type the atlas name ({atlas}) to confirm.")
+    claims = webapp_auth.session_claims(request) or {}
+    return claims.get('email') or claims.get('cognito:username') or 'unknown'
 
 
 @app.get("/job-status")
@@ -1227,6 +1261,16 @@ async def publish(swale: str):
     # Publish is a pure snapshot (issue #131, C8): no inlet, eddy, or outlet
     # materialization. Outlets are kept current by refresh cascades before publish.
     # An unknown atlas fails fast here: AtlasNotSeeded (404).
+    import atlas_delete
+    try:
+        deleted = atlas_delete.deleted_info(swale, atlas_store._s3())
+    except Exception as exc:   # a guard, not the gate: publish needs S3 anyway
+        logging.warning(f"publish {swale}: could not read the deleted marker: {exc}")
+        deleted = None
+    if deleted is not None:
+        # A deleted atlas stays offline until it is restored (superadmin).
+        raise HTTPException(status_code=409, detail=f"{swale} is deleted. Restore it on the "
+                                                    "superadmin page before publishing.")
     with _config_session(swale, "validate publish") as session:
         config = session.config
     return _started(submit_job(config, 'publish'), publishing=True)
