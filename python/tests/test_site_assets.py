@@ -33,6 +33,11 @@ def fixture_repo(root: Path, manuals=('user_manual',), help_pages=('draw_vector'
     for name in site_assets.FAVICON_FILES:
         (root / 'templates' / 'favicon' / name).write_bytes(b'ICON')
     (root / 'templates' / 'login_required.html').write_text('<html>log in</html>')
+    stac = root / 'templates' / site_assets.STAC_BROWSER_DIR
+    (stac / 'assets').mkdir(parents=True)
+    (stac / 'index.html').write_text('<html>stac</html>')
+    (stac / 'assets' / 'index-abc.js').write_text('// js')
+    (stac / 'VERSION').write_text('v0\n')
     (root / 'templates' / 'help.html').write_text(
         '<html><title>{title}</title><body>{content}</body></html>')
 
@@ -68,6 +73,19 @@ class TestPlan(SiteAssetsTestCase):
         self.assertIn('css/console.css', paths)
         self.assertIn('css/console_new.css', paths)
         self.assertIn(site_assets.LOGO_FILE, paths)
+
+    def test_stac_browser_is_published_under_stac(self):
+        paths = self.paths()
+        self.assertIn('stac/index.html', paths)
+        self.assertIn('stac/assets/index-abc.js', paths)
+        self.assertNotIn('stac/VERSION', paths)
+        self.assertEqual(paths.count('stac/index.html'), 1)
+
+    def test_the_committed_stac_browser_build_exists(self):
+        stac = REPO_ROOT / 'templates' / site_assets.STAC_BROWSER_DIR
+        self.assertTrue((stac / 'index.html').is_file())
+        # Built for /local/stac/ with hash routing (scripts/build_stac_browser.sh).
+        self.assertIn('/local/stac/', (stac / 'index.html').read_text())
 
     def test_favicon_files_sit_at_the_site_root(self):
         # viewer_request.js maps /favicon.ico -> /local/favicon.ico, so these
@@ -191,6 +209,16 @@ class TestAuthLink(SiteAssetsTestCase):
         self.assertIn('<script src="/local/js/auth_link.js"></script>', console)
         self.assertIn('data-auth-link hidden', console)
 
+
+    def test_the_data_section_links_the_published_stac_browser(self):
+        # The console's Data section opens /local/stac/ (published above) on the
+        # atlas's catalog, on the internal and admin consoles only, after a publish.
+        console = (REPO_ROOT / 'templates' / 'console_new.html').read_text()
+        self.assertIn("'/local/stac/#/external/' + window.location.host", console)
+        self.assertIn("'/catalog/catalog.json'", console)
+        self.assertIn("(data.consoleType === 'INTERNAL' || data.consoleType === 'ADMINISTRATION')"
+                      " && data.currentVersion", console)
+        self.assertIn('<span>Data</span>', console)
 
     def test_the_admin_link_goes_to_staging(self):
         # Publishing leaves console/admin out, so ../admin/ is a 404 from a published console.

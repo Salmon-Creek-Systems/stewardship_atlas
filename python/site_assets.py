@@ -55,6 +55,11 @@ HELP_IMAGE_SUFFIXES = ('.jpg', '.png')
 # The site icon (scripts/make_favicon.py). Browsers ask for /favicon.ico and
 # /apple-touch-icon.png at the root; viewer_request.js serves them from /local/.
 FAVICON_FILES = ('favicon.svg', 'favicon.ico', 'apple-touch-icon.png')
+# STAC Browser, built by scripts/build_stac_browser.sh into templates/stac_browser/
+# and served at /local/stac/: the console's Data section opens it on an atlas's
+# published STAC catalog. VERSION records the build and isn't published.
+STAC_BROWSER_DIR = 'stac_browser'
+STAC_BROWSER_PATH = 'stac'
 
 
 def site_key(relative_posix: str) -> str:
@@ -122,6 +127,18 @@ def plan_site_assets(repo_root) -> list:
     for name in FAVICON_FILES:
         entries.append({'path': name, 'kind': 'copy',
                         'source': templates / 'favicon' / name, 'required': True})
+
+    # STAC Browser: index.html is required, so a checkout without the build
+    # can't publish a site whose Data links lead nowhere.
+    stac_dir = templates / STAC_BROWSER_DIR
+    entries.append({'path': f'{STAC_BROWSER_PATH}/index.html', 'kind': 'copy',
+                    'source': stac_dir / 'index.html', 'required': True})
+    if stac_dir.is_dir():
+        for source in sorted(stac_dir.rglob('*')):
+            relative = source.relative_to(stac_dir).as_posix()
+            if source.is_file() and relative not in ('index.html', 'VERSION'):
+                entries.append({'path': f'{STAC_BROWSER_PATH}/{relative}', 'kind': 'copy',
+                                'source': source, 'required': True})
 
     for source in sorted((documents / 'help').glob('*.md')):
         entries.append({'path': f'documents/help/{source.stem}.html',
