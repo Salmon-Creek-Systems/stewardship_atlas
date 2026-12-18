@@ -14,4 +14,5 @@ lengths, lists — without downloading anything.
    - write SQL yourself in the query box.
 4. Click **Execute Query**. Results appear below.
 
-Queries only read data — they can't change your atlas.
+You need to be signed in as a member of the atlas. Queries only read data —
+they can't change your atlas.

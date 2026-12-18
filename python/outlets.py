@@ -2102,12 +2102,11 @@ def outlet_sql_duckdb(config: dict, outlet_name: str):
 
 
 def sql_query_duckdb(config: dict, outlet_name: str, query: str):
-    """Query the DDB for an outlet."""
+    """Query the DDB for an outlet: read-only, nothing outside it (sql_readonly)."""
+    import sql_readonly
     data_path = versioning.atlas_path(config, "outlets") / outlet_name /  "atlas.db"
     logger.info(f"Querying DDB: {data_path} with {query}")
-    with duckdb.connect(str(data_path)) as conn:
-        conn.execute("INSTALL spatial; LOAD spatial; ")
-        return conn.execute(query).fetchall()
+    return sql_readonly.run(str(data_path), query)
     
 def sql_query(config: dict, outlet_name: str, query: str, return_format: str = 'csv'):
     """Query the DDB for an outlet."""

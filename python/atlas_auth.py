@@ -56,7 +56,6 @@ ROUTE_ROLES = {
     # Reads and status.
     '/status': PUBLIC,
     '/job-status': PUBLIC,
-    '/sql_query/{swalename}': PUBLIC,
     '/select_features/{swalename}': PUBLIC,
     '/create': PUBLIC,
     '/create-preview': PUBLIC,
@@ -91,6 +90,8 @@ ROUTE_ROLES = {
     '/import_gsheet/{swalename}/{layer_name}': INTERNAL,
     '/export_gsheet/{swalename}/{layer_name}': INTERNAL,
     '/import_sheet/{swalename}/{layer_name}': INTERNAL,
+    # SQL: members only, even though the connection is read-only (sql_readonly).
+    '/sql_query/{swalename}': INTERNAL,
     # Spends Anthropic credit.
     '/sql_generate/{swalename}': INTERNAL,
 
