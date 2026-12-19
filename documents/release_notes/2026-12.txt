@@ -1,16 +1,6 @@
 Subject: Stewardship Atlas — Winter 2026 updates
 
-Hi Stewardship Atlas fan and/or user!
-
-The big news this time is mostly invisible: the whole platform has moved to
-a new home in the cloud. Your atlas works the way it did, at the same
-addresses, but it's sturdier and cheaper to run, and it's ready for more
-atlases. There are a few new things you can see, too!
-
-As always, besides your own Atlas(es), you can visit https://fireatlas.org to learn
-more about the platform, and see example "tours" of existing Atlases at:
-https://salmoncreeksystems.com/tours/
-
+Hi Stewardship Atlas fan! There's some cool new stuff in your Atlas!
 
 SIGNING IN AND YOUR TEAM
 
@@ -23,15 +13,15 @@ Learn more: https://fireatlas.org/local/documents/help/manage_people.html
 
 3D VIEW: FLY A ROUTE, AND SIGHT LINES
 
-The 3D view can now fly the camera along a route, such as an evacuation
-road or a haul route, so you can see the terrain the way you'd drive it.
-Pick a line under "Animate Camera" and press play. The route is smoothed so
-the ride isn't jerky, and the camera rises over steep ground instead of
-diving into the hillside.
+The 3D view can now fly the camera along any route you provide, such as an
+evacuation road or a haul route, so you can see the terrain the way you'd
+drive it.
+Pick a line under "Animate Camera" and press play!
 
 There's also a new viewfinder: stand somewhere in the 3D view, aim at a
 peak or ridge on the skyline, and take that line of sight back to the web
-map, where you can follow it out and see what it lines up with.
+map, where you can follow it out and see what it lines up with. We use this
+to find out what peaks we're looking at.
 
 Learn more: https://fireatlas.org/local/documents/help/3d_terrain_view.html and https://fireatlas.org/local/documents/help/viewfinder.html
 
@@ -40,9 +30,7 @@ A REDESIGNED CONSOLE AND HELP
 
 We've redesigned much of the console and rewritten the help pages, so it's
 easier to find your way around and to find out how things work. Creating a
-new atlas at https://fireatlas.org/create is now a few guided steps, and you
-can see parcels, roads and creeks while you draw your area, or jump straight
-to an address or a Google Maps link.
+new atlas has a lot of new features too.
 
 All the help pages: https://fireatlas.org/local/documents/help/index.html
 
@@ -52,7 +40,7 @@ Creating an atlas: https://fireatlas.org/local/documents/help/create_atlas.html
 TOURS: LIVE MAPS, AND SLIDES
 
 Last time we introduced Tours, short walkthroughs of an atlas with links to
-preset map views (https://salmoncreeksystems.com/tours/). Two additions:
+preset map views (examples: https://salmoncreeksystems.com/tours/). Two additions:
 
   - Each view in a tour is now a small live map right on the page, which
     you can pan and zoom without leaving the tour. The same trick works on
@@ -67,88 +55,18 @@ If you'd like a tour, an embedded map or a deck for your atlas, just ask.
 
 TURNING PAPER MAPS INTO LAYERS
 
-We can now trace the colored outlines off a scanned or PDF map, such as a
-timber harvest plan map, and turn them into a layer on your atlas. If
-you've got a paper or PDF map with areas you'd like on the web map, send it
-over.
+We can now trace a scanned or PDF map and turn it into a layer on your atlas.
+If you've got old paper or PDF maps with areas you'd like in your atlas, let
+us know.
 
 
 UNDER THE HOOD: DATA
 
-  - Every published version of an atlas is now kept at its own address, so
-    you can go back and look at the data as it was on an earlier date.
-    Learn more: https://fireatlas.org/local/documents/help/publish_version.html
-  - Each atlas publishes a catalog of its layers in STAC, a standard format
-    that mapping tools can read, and you can browse it from the console.
-    Learn more: https://fireatlas.org/local/documents/help/browse_stac.html
-  - Connecting overlapping atlases took a step forward: an admin can now
-    choose, from the console, which other atlases' layers to bring into one
-    of theirs. The features themselves follow in a coming update.
-    Learn more: https://fireatlas.org/local/documents/help/federate_layer.html
+Each atlas now publishes a catalog of its layers in STAC, a standard format
+that mapping tools can read, and you can browse it from the console.
 
+Learn more: https://fireatlas.org/local/documents/help/browse_stac.html
 
-These updates, and the earlier ones, are also in the help pages:
-https://fireatlas.org/local/documents/release_notes/index.html
-
-As always, reply to this email with any questions, or if anything looks off.
-
-
-------------------------------------------------------------------------
-NOT FOR SENDING — notes for Scot (delete before sending)
-------------------------------------------------------------------------
-
-Rewritten 2026-12-18 from Scot's outline notes: signing in cut to one line
-plus People; console and help redesign mentioned without detail; new-atlas
-setup folded into it; one data section (versions, STAC, federation).
-
-Check before sending:
-  - Send after the superadmin Refresh pass: the redesigned console and the
-    STAC Data section only reach an atlas when it's rebuilt and published.
-  - Members seeing private data in published versions (live 2026-12-18) is
-    deliberately not mentioned until it's verified on a real atlas.
-  - Viewfinder: each atlas gets it on its next webmap and 3D view build.
-  - The tours link to staging/ pages; staging is login-only, so the tour
-    maps may show a login page to the public. Check before pointing people
-    at the tours again.
-  - Kennedy's runbook rendered 0 pages after cutover (#242, bbox regions).
-
-Held from the October email (cut then, queued for later). Paste any back
-in above if you want them now:
-
-BETTER-LOOKING RUNBOOK PDFS
-
-Printed runbooks look more consistent: roads and creeks keep the same line
-thickness whatever the page scale, map labels get a white outline so they
-stay readable over busy backgrounds, and each region prints exactly as drawn.
-You can also download the whole runbook as a single combined PDF.
-
-NEW ATLASES: UPLOAD A BOUNDARY, AND A "FIELD TRIP" STARTER KIT
-
-At https://fireatlas.org/create you can now upload a GeoJSON boundary (a
-parcel, a preserve, a watershed) instead of drawing a box. There's also a
-new Field Trip starter kit for event and outing atlases. It comes with
-roads and creeks tuned for zooming in and out, recent threatened-species
-sightings from iNaturalist, and email-in photos so participants can add
-pictures from the day.
-
-NEW KINDS OF MAP DATA
-
-These are new data we can now add to an atlas. Let us know if you'd like
-any of them in yours:
-
-  - Hexagon summaries: the area divided into a honeycomb, with each cell
-    shaded by a count or measurement, such as building density,
-    threatened-species sightings, or tree canopy height from lidar. It's an
-    easy way to see patterns across a whole landscape.
-  - Lidar canopy height and past burn severity (from the national MTBS fire
-    records). These are useful side by side for seeing how past fires
-    changed the forest.
-  - Lidar-based hillshade basemaps, shared between neighboring atlases so
-    they line up seamlessly.
-  - For the technically inclined: ready-made analysis notebooks that ship
-    with your atlas, for digging into the data yourself.
-    [Note: Jupyter reads the box's old staging since cutover, so the
-    notebooks don't see current data. Drop this bullet for now.]
 
 CONNECTING OVERLAPPING ATLASES
 
@@ -157,7 +75,12 @@ can now share layers with each other. Sharing is opt-in and owner-controlled
 — you choose exactly which layers your atlas offers, and nothing else leaves
 it. It isn't self-service yet, so if you think it would be useful — a
 neighboring department, a landowner who wants to share water access with
-their fire department — get in touch and we'll set it up.
+their fire department — get in touch and we'll set it up. Next up: an
+atlas's admins will be able to choose, right from the console, which other
+atlases' layers to bring into one of theirs.
+
+Learn more: https://fireatlas.org/local/documents/help/federate_layer.html
+
 
 AN OLDIE BUT A GOODIE: EDIT IN GOOGLE SHEETS
 
@@ -166,3 +89,17 @@ emails. Any layer can be exported to a Google Sheet, edited there — fix a
 column of names, fill in missing details, share it with a colleague — and
 imported straight back into the atlas. It's the fastest way to make lots of
 changes at once. Find it under "Spreadsheets" on each layer in the console.
+
+Learn more: https://fireatlas.org/local/documents/help/spreadsheet_workflow.html
+
+
+Besides your own Atlas(es), you can visit https://fireatlas.org to learn
+more about the platform, and see example "tours" of existing Atlases at
+https://salmoncreeksystems.com/tours/
+
+These updates, and the earlier ones, are also in the help pages:
+https://fireatlas.org/local/documents/release_notes/index.html
+
+As always, reply to this email with any questions!
+
+— Salmon Creek Systems
