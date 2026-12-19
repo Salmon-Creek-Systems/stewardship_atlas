@@ -79,8 +79,8 @@ class TestManuals(unittest.TestCase):
         for manual in help_docs.MANUALS:
             for target, anchor in help_docs.markdown_links(_manual_text(manual)):
                 with self.subTest(manual=manual, link=target):
-                    if target == 'help/index.html':
-                        continue  # generated at materialize time
+                    if target in ('help/index.html', 'release_notes/index.html'):
+                        continue  # generated when the site is published
                     path = (DOCS / target).resolve()
                     self.assertTrue(path.exists(), f"{target} does not exist")
                     if anchor:

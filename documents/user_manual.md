@@ -7,7 +7,8 @@ needs no login; a few maps and downloads are kept for the atlas's members.
 Each section is an overview that points to a short how-to page for the details.
 New to the atlas? [Getting Started with Your New Atlas](help/getting_started.md)
 is a short first tour. If you look after an atlas — editing its data, publishing it — see the
-[Administrator Manual](admin_manual.md).
+[Administrator Manual](admin_manual.md). For what's changed lately, see
+[What's New: Release Notes](release_notes/index.html).
 
 ---
 

@@ -12,28 +12,41 @@ more about the platform, and see example "tours" of existing Atlases at:
 https://salmoncreeksystems.com/tours/
 
 
-SIGNING IN
+SIGNING IN AND YOUR TEAM
 
-Editing and the member-only parts of an atlas now ask you to sign in, and
-the old shared passwords are gone. Most people sign in with their Google
-account. There's a Log in / Log out link on the console. If you can't get
-in, or a colleague needs access, just reply to this email and we'll add
-them.
+You now sign in with your Google account or with a username and password.
+An atlas's admins can add and remove the people on their team themselves,
+from the console.
 
-Everything public works without signing in, as before. One change: links
-and QR codes that point at an atlas's working copy (addresses with
-"/staging/" in them) now ask you to sign in, because that's unpublished
-work in progress. Links to the published atlas work for everyone.
+Learn more: https://fireatlas.org/local/documents/help/manage_people.html
 
 
-3D VIEW: FLY A ROUTE
+3D VIEW: FLY A ROUTE, AND SIGHT LINES
 
 The 3D view can now fly the camera along a route, such as an evacuation
 road or a haul route, so you can see the terrain the way you'd drive it.
 Pick a line under "Animate Camera" and press play. The route is smoothed so
 the ride isn't jerky, and the camera rises over steep ground instead of
-diving into the hillside. The 3D view also got the same tidy panels as the
-web map. If there's a route in your atlas you'd like to fly, tell us.
+diving into the hillside.
+
+There's also a new viewfinder: stand somewhere in the 3D view, aim at a
+peak or ridge on the skyline, and take that line of sight back to the web
+map, where you can follow it out and see what it lines up with.
+
+Learn more: https://fireatlas.org/local/documents/help/3d_terrain_view.html and https://fireatlas.org/local/documents/help/viewfinder.html
+
+
+A REDESIGNED CONSOLE AND HELP
+
+We've redesigned much of the console and rewritten the help pages, so it's
+easier to find your way around and to find out how things work. Creating a
+new atlas at https://fireatlas.org/create is now a few guided steps, and you
+can see parcels, roads and creeks while you draw your area, or jump straight
+to an address or a Google Maps link.
+
+All the help pages: https://fireatlas.org/local/documents/help/index.html
+
+Creating an atlas: https://fireatlas.org/local/documents/help/create_atlas.html
 
 
 TOURS: LIVE MAPS, AND SLIDES
@@ -60,16 +73,22 @@ you've got a paper or PDF map with areas you'd like on the web map, send it
 over.
 
 
-SMALLER IMPROVEMENTS
+UNDER THE HOOD: DATA
 
-  - Older versions stay available: each time an atlas is published, that
-    version is kept at its own address, so you can go back and look at the
-    data as it was on an earlier date.
-  - Links on each feature (the "view on map" links in pop-ups and the
-    runbook index) now go to the published map, so they work for everyone.
-  - In the web editor, turning a layer off in the legend now hides its
-    lines, not just their labels.
+  - Every published version of an atlas is now kept at its own address, so
+    you can go back and look at the data as it was on an earlier date.
+    Learn more: https://fireatlas.org/local/documents/help/publish_version.html
+  - Each atlas publishes a catalog of its layers in STAC, a standard format
+    that mapping tools can read, and you can browse it from the console.
+    Learn more: https://fireatlas.org/local/documents/help/browse_stac.html
+  - Connecting overlapping atlases took a step forward: an admin can now
+    choose, from the console, which other atlases' layers to bring into one
+    of theirs. The features themselves follow in a coming update.
+    Learn more: https://fireatlas.org/local/documents/help/federate_layer.html
 
+
+These updates, and the earlier ones, are also in the help pages:
+https://fireatlas.org/local/documents/release_notes/index.html
 
 As always, reply to this email with any questions, or if anything looks off.
 
@@ -78,29 +97,20 @@ As always, reply to this email with any questions, or if anything looks off.
 NOT FOR SENDING — notes for Scot (delete before sending)
 ------------------------------------------------------------------------
 
-Skipped as internal or not ready: the board game (dropped for now; held
-text is in git history, 74c406f), the cloud cutover details (S3,
-CloudFront, Lambda jobs, Fargate render worker), usage reports, delta
-provenance, the Overlook progress page (kennedy spike only), land-protection
-clusters (scvfd prototype, fake interest data), the easement/haul-route
-analysis (one atlas, admin-only), federation v2 (design only), and the
-atlases dropped from the active list.
+Rewritten 2026-12-18 from Scot's outline notes: signing in cut to one line
+plus People; console and help redesign mentioned without detail; new-atlas
+setup folded into it; one data section (versions, STAC, federation).
 
 Check before sending:
-  - Signing in: I wrote "most people sign in with Google". The pool has
-    Google sign-in and password accounts; adjust if customers use something
-    else.
-  - The tours link to staging/ pages (CLAUDE.md says tour links point at
-    staging deliberately). Since staging is now login-only, the tour maps may
-    show a login page to the public. Worth checking before pointing people
+  - Send after the superadmin Refresh pass: the redesigned console and the
+    STAC Data section only reach an atlas when it's rebuilt and published.
+  - Members seeing private data in published versions (live 2026-12-18) is
+    deliberately not mentioned until it's verified on a real atlas.
+  - Viewfinder: each atlas gets it on its next webmap and 3D view build.
+  - The tours link to staging/ pages; staging is login-only, so the tour
+    maps may show a login page to the public. Check before pointing people
     at the tours again.
-  - "Same addresses": fireatlas.org moved to CloudFront 2026-12-02. Old
-    fireatlas.org:9000 API links are gone, but nothing customer-facing
-    should use them.
   - Kennedy's runbook rendered 0 pages after cutover (#242, bbox regions).
-    If Kennedy reads this, they may notice.
-  - Feature links: published-map links came in 88bb8be; each atlas picks
-    them up on its next layer refresh.
 
 Held from the October email (cut then, queued for later). Paste any back
 in above if you want them now:

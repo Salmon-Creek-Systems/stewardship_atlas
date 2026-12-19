@@ -128,15 +128,21 @@ def group_by_section(pages, audiences=AUDIENCES):
     return groups
 
 
-def help_index_content(pages, manual_links):
-    """HTML body of help/index.html: the manuals, then every page by section.
+def help_index_content(pages, manual_links, news_href=None):
+    """HTML body of help/index.html: the manuals and release notes, then every
+    page by section.
 
     `manual_links` is [(title, href), ...]; page hrefs are relative to help/.
+    `news_href` is the release-notes index (release_notes.py), under its own
+    heading after the manuals.
     """
     parts = []
     if manual_links:
         items = '\n'.join(f'        <li><a href="{href}">{t}</a></li>' for t, href in manual_links)
         parts.append(f'        <h2>Manuals</h2>\n        <ul>\n{items}\n        </ul>')
+    if news_href:
+        parts.append(f"        <h2>What's New</h2>\n        <ul>\n"
+                     f'        <li><a href="{news_href}">Release notes</a></li>\n        </ul>')
     for heading, members in group_by_section(pages):
         items = '\n'.join(f'        <li><a href="{p["stem"]}.html">{p["title"]}</a></li>'
                           for p in members)

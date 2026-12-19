@@ -357,3 +357,16 @@ class TestBuild(SiteAssetsTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestReleaseNotesPages(unittest.TestCase):
+    """Each release letter and the index are rendered into the help system."""
+
+    def test_letters_and_index_are_planned_and_built(self):
+        import release_notes  # noqa: F401
+        repo = Path(__file__).resolve().parents[2]
+        entries = site_assets.plan_site_assets(repo)
+        paths = {e['path'] for e in entries}
+        for letter in sorted((repo / 'documents' / 'release_notes').glob('*.txt')):
+            self.assertIn(f'documents/release_notes/{letter.stem}.html', paths)
+        self.assertIn('documents/release_notes/index.html', paths)

@@ -19,7 +19,7 @@ distribution's default behaviour already serves at /, so key
 CloudFront change at all.
 
 Run it after changing templates/css, templates/help.html, documents/help/*.md,
-the manuals, or documents/site/*.md. Nothing else regenerates these — an atlas
+the manuals, documents/site/*.md, or documents/release_notes/*.txt. Nothing else regenerates these — an atlas
 materialize deliberately no longer does.
 
 Env:

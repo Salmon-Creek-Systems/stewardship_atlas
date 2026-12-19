@@ -22,6 +22,7 @@ import shutil
 from pathlib import Path
 
 import help_docs
+import release_notes
 
 logger = logging.getLogger(__name__)
 
@@ -146,6 +147,14 @@ def plan_site_assets(repo_root) -> list:
     entries.append({'path': 'documents/help/index.html', 'kind': 'index',
                     'source': None, 'required': True})
 
+    # Release letters (documents/release_notes/*.txt) and their index, in the
+    # help system's style (release_notes.py).
+    for source in sorted((documents / 'release_notes').glob('*.txt')):
+        entries.append({'path': f'documents/release_notes/{source.stem}.html',
+                        'kind': 'release_note', 'source': source, 'required': True})
+    entries.append({'path': 'documents/release_notes/index.html', 'kind': 'release_index',
+                    'source': None, 'required': True})
+
     # Screenshots, linked from help pages as ../images/help/NAME.
     for source in sorted((documents / 'images' / 'help').glob('*')):
         if source.suffix in HELP_IMAGE_SUFFIXES:
@@ -191,6 +200,9 @@ def build_site_assets(repo_root, out_dir) -> list:
     # Manual titles for the index, collected as the manuals are rendered.
     manual_links = []
     index_entry = None
+    letters = {letter['stem']: letter for letter in release_notes.read_letters(
+        repo_root / 'documents' / 'release_notes',
+        repo_root / 'documents' / 'help')}
 
     for entry in entries:
         destination = out_dir / entry['path']
@@ -204,6 +216,20 @@ def build_site_assets(repo_root, out_dir) -> list:
             index_entry = entry
             continue
 
+        if entry['kind'] == 'release_note':
+            letter = letters[entry['source'].stem]
+            destination.write_text(render_styled_doc(letter['markdown'], help_template,
+                                                     title=letter['title']), encoding='utf-8')
+            continue
+
+        if entry['kind'] == 'release_index':
+            ordered = [letters[stem] for stem in sorted(letters, reverse=True)]
+            destination.write_text(render_styled_doc(release_notes.index_markdown(ordered),
+                                                     help_template,
+                                                     title=release_notes.INDEX_TITLE),
+                                   encoding='utf-8')
+            continue
+
         md_text = entry['source'].read_text()
         title = doc_title(md_text, entry['source'].stem)
         destination.write_text(render_styled_doc(md_text, help_template, title=title),
@@ -215,7 +241,8 @@ def build_site_assets(repo_root, out_dir) -> list:
     if index_entry is not None:
         # Help pages grouped by their audience tag (help_docs), manuals first.
         pages = help_docs.read_help_pages(repo_root / 'documents' / 'help')
-        content = help_docs.help_index_content(pages, manual_links)
+        content = help_docs.help_index_content(
+            pages, manual_links, news_href='../release_notes/index.html')
         (out_dir / index_entry['path']).write_text(
             help_template.format(title='Help Index', content=content), encoding='utf-8')
 
