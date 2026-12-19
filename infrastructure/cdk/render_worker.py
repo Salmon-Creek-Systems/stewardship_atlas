@@ -68,7 +68,8 @@ def service_arn(stack, env_name: str) -> str:
 class RenderWorker(Construct):
     def __init__(self, scope: Construct, construct_id: str, *, env_name: str, repo, image_tag: str,
                  render_queue, private_data, public_outlets, log_bucket, distribution,
-                 app_secrets, public_base_url: str, photo_bucket: str):
+                 app_secrets, public_base_url: str, photo_bucket: str,
+                 member_routes=None, member_routes_access=None):
         super().__init__(scope, construct_id)
         stack = scope
         self._stack, self._env_name = stack, env_name
@@ -113,9 +114,13 @@ class RenderWorker(Construct):
                 "ATLAS_ANTHROPIC_SECRET": app_secrets["anthropic"],
                 "ATLAS_WORKER_CLUSTER": cluster_name(env_name),
                 "ATLAS_WORKER_SERVICE": service_name(env_name),
+                # Publish writes a version's member routes (python/member_routes.py).
+                **({"ATLAS_KVS_ARN": member_routes.key_value_store_arn} if member_routes else {}),
             },
         )
         role = task.task_role
+        if member_routes_access is not None:
+            role.add_to_principal_policy(member_routes_access)
         # What the box's role and the jobs Lambda can do, for the same jobs.
         private_data.grant_read_write(role)
         private_data.grant_delete(role, objects_key_pattern="*/staging/*")

@@ -114,6 +114,13 @@ ANTHROPIC_SECRET_NAME = "atlas/anthropic-api-key"
 # committed in keys/ and becomes the distribution's key group.
 CLOUDFRONT_KEY_SECRET = "atlas/cloudfront-signing-key-{env}"
 SERVICE_TOKEN_SECRET = "atlas/service-token-{env}"
+# The member cookie's HMAC key (versions_and_access_design.md), created by hand
+# once per environment; scripts/sync_member_cookie_key.py copies it into the
+# member-routes KeyValueStore, where the viewer function reads it.
+MEMBER_COOKIE_KEY_SECRET = "atlas/member-cookie-key-{env}"
+# The private bucket's origin id, fixed so the viewer function can select it
+# (cf.selectRequestOriginById) for a published version's private files.
+PRIVATE_ORIGIN_ID = "private-data"
 # The usage report (scripts/usage_report.py): raw CloudFront logs land under
 # this prefix in the log bucket; cleaned ones are kept in the private bucket.
 CLOUDFRONT_LOG_PREFIX = "cloudfront/"
@@ -329,8 +336,26 @@ class AtlasCloudStack(Stack):
             lifecycle_rules=[ecr.LifecycleRule(max_image_count=10)],
         )
 
+        # Where a published version's private files are (python/member_routes.py
+        # writes it at publish; the viewer function reads it).
+        member_routes = cloudfront.KeyValueStore(
+            self, "MemberRoutes",
+            key_value_store_name=f"atlas-member-routes-{env_name}",
+            comment="Published versions' private parts; the member cookie key",
+        )
+        member_routes_access = iam.PolicyStatement(
+            actions=["cloudfront-keyvaluestore:DescribeKeyValueStore",
+                     "cloudfront-keyvaluestore:GetKey",
+                     "cloudfront-keyvaluestore:ListKeys",
+                     "cloudfront-keyvaluestore:PutKey",
+                     "cloudfront-keyvaluestore:UpdateKeys"],
+            resources=[member_routes.key_value_store_arn],
+        )
+
         api_env = {
             "ATLAS_ENV": env_name,
+            # Publish and rollback (member_routes) write it.
+            "ATLAS_KVS_ARN": member_routes.key_value_store_arn,
             "PRIVATE_BUCKET": private_data.bucket_name,
             "PUBLIC_BUCKET": public_outlets.bucket_name,
             "RENDER_QUEUE_URL": render_queue.queue_url,
@@ -368,6 +393,8 @@ class AtlasCloudStack(Stack):
                 self, "ServiceTokenSecret", SERVICE_TOKEN_SECRET.format(env=env_name)),
             secretsmanager.Secret.from_secret_name_v2(
                 self, "OriginTokenSecret", ORIGIN_TOKEN_SECRET.format(env=env_name)),
+            secretsmanager.Secret.from_secret_name_v2(
+                self, "MemberCookieKeySecret", MEMBER_COOKIE_KEY_SECRET.format(env=env_name)),
         ]
 
         # Deliberately unnamed. Switching between a zip and a container image
@@ -418,6 +445,10 @@ class AtlasCloudStack(Stack):
         api_fn.add_environment("ATLAS_ORIGIN_TOKEN_SECRET",
                                ORIGIN_TOKEN_SECRET.format(env=env_name))
         api_fn.add_environment("CLOUDFRONT_KEY_PAIR_ID", signing_key.public_key_id)
+        api_fn.add_environment("ATLAS_MEMBER_COOKIE_KEY_SECRET",
+                               MEMBER_COOKIE_KEY_SECRET.format(env=env_name))
+        # Rollback (set-current-version) runs in the API and moves current's routes.
+        api_fn.add_to_role_policy(member_routes_access)
 
         # Photo ingest (email and web). Photos keep their box home in the
         # public-read media prefix of scs-atlas-data, so existing image_urls
@@ -461,8 +492,10 @@ class AtlasCloudStack(Stack):
         directory_index = cloudfront.Function(
             self, "DirectoryIndex",
             function_name=f"atlas-directory-index-{env_name}",
-            code=cloudfront.FunctionCode.from_inline(viewer_request_code(domain_name)),
+            code=cloudfront.FunctionCode.from_inline(
+                viewer_request_code(domain_name, PRIVATE_ORIGIN_ID)),
             runtime=cloudfront.FunctionRuntime.JS_2_0,
+            key_value_store=member_routes,
             comment="Directory index, legacy box URLs, landing page",
         )
 
@@ -471,7 +504,8 @@ class AtlasCloudStack(Stack):
         # GetObject is granted by hand below, narrower than the helper's
         # whole-bucket grant.
         private_origin = origins.S3BucketOrigin.with_origin_access_control(
-            private_data, origin_access_levels=[cloudfront.AccessLevel.LIST])
+            private_data, origin_access_levels=[cloudfront.AccessLevel.LIST],
+            origin_id=PRIVATE_ORIGIN_ID)
 
         certificate = None
         if certificate_arn and domain_name:
@@ -557,6 +591,16 @@ class AtlasCloudStack(Stack):
         private_data.add_to_resource_policy(iam.PolicyStatement(
             actions=["s3:GetObject"],
             resources=[private_data.arn_for_objects("*/staging/*")],
+            principals=[iam.ServicePrincipal("cloudfront.amazonaws.com")],
+            conditions={"StringEquals": {"AWS:SourceArn": distribution_arn}},
+        ))
+        # A published version's private files, in the stamped archive. Only the
+        # viewer function sends requests here, and only for a member of the
+        # atlas (viewer_request.js rule 9, versions_and_access_design.md).
+        private_data.add_to_resource_policy(iam.PolicyStatement(
+            actions=["s3:GetObject"],
+            resources=[private_data.arn_for_objects("*/layers/*"),
+                       private_data.arn_for_objects("*/outlets/*")],
             principals=[iam.ServicePrincipal("cloudfront.amazonaws.com")],
             conditions={"StringEquals": {"AWS:SourceArn": distribution_arn}},
         ))
@@ -668,6 +712,7 @@ class AtlasCloudStack(Stack):
             )
             jobs_fn.add_event_source(lambda_events.SqsEventSource(
                 jobs_queue, batch_size=1, report_batch_item_failures=True))
+            jobs_fn.add_to_role_policy(member_routes_access)
             private_data.grant_read_write(jobs_fn)
             private_data.grant_delete(jobs_fn, objects_key_pattern="*/staging/*")
             private_data.grant_delete(jobs_fn, objects_key_pattern="*/lock")
@@ -702,6 +747,8 @@ class AtlasCloudStack(Stack):
                 public_base_url=(f"https://{domain_name}" if domain_name else
                                  f"https://{distribution.distribution_domain_name}"),
                 photo_bucket=PHOTO_BUCKET,
+                member_routes=member_routes,
+                member_routes_access=member_routes_access,
             )
             worker.allow_wake(api_fn)
 

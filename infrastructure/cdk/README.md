@@ -95,6 +95,20 @@ aws secretsmanager create-secret --name atlas/origin-token-$ENV \
 rm /tmp/ot
 ```
 
+**1c. Member cookie key, per environment.** The API signs the member cookie
+with it, and the viewer function checks it from the `atlas-member-routes-$ENV`
+KeyValueStore (documents/development/versions_and_access_design.md). Create the
+secret before the first deploy that references it, then, once the stack has
+made the store, copy it in (and again after any rotation):
+
+```bash
+aws secretsmanager create-secret --name atlas/member-cookie-key-$ENV \
+  --secret-string "$(openssl rand -hex 32)" --region us-east-1 --profile atlas
+.venv/bin/python3 scripts/sync_member_cookie_key.py --env $ENV   # needs botocore[crt]
+```
+
+Until the store holds the key, published private pages ask members to log in.
+
 **Changing a secret's value doesn't reach Cognito.** The Google IdP's
 `client_secret` is a CloudFormation dynamic reference, resolved only when that
 resource otherwise changes; a deploy after `put-secret-value` changes nothing.
