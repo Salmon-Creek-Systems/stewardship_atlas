@@ -21,6 +21,8 @@ opens the atlas's console, which shows the web map and lists the other
 What's listed depends on how your atlas is shared. Some maps and downloads are
 only for the atlas's members: use the **Log in** link at the top of the console
 to see them. If a link takes you to a login page, that page is one of these.
+[Data Access: Public and Private, Reading and Writing](help/data_access.md)
+explains who can see and change what, and how published versions fit in.
 
 ---
 

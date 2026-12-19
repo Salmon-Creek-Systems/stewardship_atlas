@@ -8,6 +8,7 @@ A geospatial data management system for creating and maintaining fire safety atl
 
 ## Quick Links to Documentation
 
+- **New Cloud City**: `documents/new_cloud_city.md` - Technical tour of the cloud deployment (2026-12-18): buckets and one atlas broken out, request routing, data in/out, publishing, security layer by layer; many mermaid diagrams
 - **System Architecture**: `documents/architecture.md` - What runs where (as built, 2026-12): components, sessions and jobs, S3 layout, diagrams. **Start here.**
 - **Simplification Review**: `documents/development/simplification_review.md` - Code and architecture simplification ideas after the migration; nothing started
 - **Developer's Guide**: `documents/developers_guide.md` - Configuration, layers, assets, email pipeline

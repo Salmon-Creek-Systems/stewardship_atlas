@@ -119,7 +119,9 @@ current version. See [Publish a New Version](help/publish_version.md).
 Admins decide who else can sign in to the atlas, as an admin or a member, from
 **People → Manage people…** in the Admin Console. People sign in with a Google
 account or with a username and password you set. See
-[Manage People](help/manage_people.md).
+[Manage People](help/manage_people.md). For who can see and change what, and
+how to keep a layer off the public web, see
+[Data Access: Public and Private, Reading and Writing](help/data_access.md).
 
 ---
 
