@@ -158,8 +158,8 @@ def read_letters(notes_dir, help_dir=None) -> list:
     letters = []
     for path in sorted(Path(notes_dir).glob('*.txt'), reverse=True):
         title, body = letter_markdown(path.read_text(encoding='utf-8'), titles)
-        title = title or period_label(path.stem)
         period = period_label(path.stem)
+        title = title or f'{period} updates'
         letters.append({
             'stem': path.stem, 'title': title, 'period': period,
             'markdown': f'# {title}\n\n*{period}* · [All release notes](index.html)\n\n{body}',

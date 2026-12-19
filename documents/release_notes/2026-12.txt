@@ -1,10 +1,8 @@
-Subject: Stewardship Atlas — Winter 2026 updates
+Hello Stewardship Atlas fans! There's some cool new stuff in your Atlas!
 
-Hi Stewardship Atlas fan! There's some cool new stuff in your Atlas!
+SIGNING IN AND MANAGING YOUR TEAM
 
-SIGNING IN AND YOUR TEAM
-
-You now sign in with your Google account or with a username and password.
+You can now sign in with your Google account or with an existing username and password.
 An atlas's admins can add and remove the people on their team themselves,
 from the console.
 
@@ -36,7 +34,7 @@ All the help pages: https://fireatlas.org/local/documents/help/index.html
 Creating an atlas: https://fireatlas.org/local/documents/help/create_atlas.html
 
 
-TOURS: LIVE MAPS, AND SLIDES
+TOURS: LIVE MAPS AND SLIDES
 
 Last time we introduced Tours, short walkthroughs of an atlas with links to
 preset map views (examples: https://salmoncreeksystems.com/tours/). Two
@@ -100,3 +98,7 @@ https://fireatlas.org/local/documents/release_notes/index.html
 As always, reply to this email with any questions!
 
 — Salmon Creek Systems
+
+PS - attached image is a 3D Atlas view from above Gilham Butte across Elk Ridge toward Bear Butte. You can explore it live here:
+https://fireatlas.org/scvfd/staging/outlets/3dview/?s=eyJhIjo0MC4yMjY4NTksIm8iOi0xMjMuOTQyODYyLCJ6IjoxMy44NCwidCI6NzUsInIiOjEyNiwiZSI6MS41LCJsIjpbInJvYWRzIiwiY3JlZWtzIiwid2F0ZXJ0YW5rcyIsInRocF9ib3VuZGFyaWVzIl0sInYiOls0MC4yMSwtMTIzLjkxNDczNV19
+
