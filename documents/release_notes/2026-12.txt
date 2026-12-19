@@ -15,8 +15,7 @@ Learn more: https://fireatlas.org/local/documents/help/manage_people.html
 
 The 3D view can now fly the camera along any route you provide, such as an
 evacuation road or a haul route, so you can see the terrain the way you'd
-drive it.
-Pick a line under "Animate Camera" and press play!
+drive it. Pick a line under "Animate Camera" and press play!
 
 There's also a new viewfinder: stand somewhere in the 3D view, aim at a
 peak or ridge on the skyline, and take that line of sight back to the web
@@ -40,7 +39,8 @@ Creating an atlas: https://fireatlas.org/local/documents/help/create_atlas.html
 TOURS: LIVE MAPS, AND SLIDES
 
 Last time we introduced Tours, short walkthroughs of an atlas with links to
-preset map views (examples: https://salmoncreeksystems.com/tours/). Two additions:
+preset map views (examples: https://salmoncreeksystems.com/tours/). Two
+additions:
 
   - Each view in a tour is now a small live map right on the page, which
     you can pan and zoom without leaving the tour. The same trick works on
@@ -60,24 +60,21 @@ If you've got old paper or PDF maps with areas you'd like in your atlas, let
 us know.
 
 
-UNDER THE HOOD: DATA
+DIRECT DATA ACCESS: STAC
 
-Each atlas now publishes a catalog of its layers in STAC, a standard format
+Each atlas makes available a catalog of its layers in STAC, a standard format
 that mapping tools can read, and you can browse it from the console.
 
 Learn more: https://fireatlas.org/local/documents/help/browse_stac.html
 
 
-CONNECTING OVERLAPPING ATLASES
+FEDERATION: SHARING DATA BETWEEN ATLASES
 
-Last time we said this was coming soon, and it's here: atlases that overlap
-can now share layers with each other. Sharing is opt-in and owner-controlled
-— you choose exactly which layers your atlas offers, and nothing else leaves
-it. It isn't self-service yet, so if you think it would be useful — a
-neighboring department, a landowner who wants to share water access with
-their fire department — get in touch and we'll set it up. Next up: an
-atlas's admins will be able to choose, right from the console, which other
-atlases' layers to bring into one of theirs.
+Atlases that overlap can now share layers with each other. Sharing is opt-in
+and owner-controlled — you choose exactly which layers your atlas offers, and
+nothing else leaves it. An atlas's admins can choose, from the web console,
+which other atlases' layers to bring into one of theirs, and which of theirs
+to offer.
 
 Learn more: https://fireatlas.org/local/documents/help/federate_layer.html
 
