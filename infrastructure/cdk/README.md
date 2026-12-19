@@ -108,6 +108,9 @@ aws secretsmanager create-secret --name atlas/member-cookie-key-$ENV \
 ```
 
 Until the store holds the key, published private pages ask members to log in.
+The script also writes the empty `_member_required` object the function sends
+refused requests to; without it a signed-out visitor gets a 404 instead of the
+login page.
 
 **Changing a secret's value doesn't reach Cognito.** The Google IdP's
 `client_secret` is a CloudFormation dynamic reference, resolved only when that

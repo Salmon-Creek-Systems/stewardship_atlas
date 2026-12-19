@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Copy the member cookie key from Secrets Manager into the member-routes store.
+"""Copy the member cookie key from Secrets Manager into the member-routes store,
+and make sure the refusal marker exists.
 
 The API signs the member cookie with ``atlas/member-cookie-key-{env}`` (read at
 cold start); the CloudFront viewer function checks it with the same key, which
@@ -9,6 +10,12 @@ after creating the secret or the store, and again after rotating the key
 key stop working, so people log in again).
 
     .venv/bin/python3 scripts/sync_member_cookie_key.py --env prod
+
+It also writes ``_member_required`` (empty) at the private bucket's root. The
+viewer function sends a refused request for a private file there; CloudFront
+has no read grant on it, so S3 answers 403 and the login page comes up. Without
+the object S3 answers 404 instead (CloudFront may list the bucket), and a
+signed-out visitor sees "not found" rather than a login.
 
 Needs the ``atlas`` profile and ``awscrt`` (``pip install 'botocore[crt]'``):
 KeyValueStore requests are signed with SigV4A. Never prints the key.
@@ -20,6 +27,7 @@ import sys
 import boto3
 
 KEY = '_member_cookie_key'
+REFUSAL_MARKER = '_member_required'   # viewer_request.js REFUSED, less its slash
 REGION = 'us-east-1'
 
 
@@ -43,6 +51,11 @@ def main():
     etag = kvs.describe_key_value_store(KvsARN=arn)['ETag']
     kvs.put_key(KvsARN=arn, Key=KEY, Value=secret, IfMatch=etag)
     print(f"{KEY} written to {store_name} ({len(secret)} characters)")
+
+    bucket = f'scs-atlas-private-{args.env}'
+    session.client('s3').put_object(Bucket=bucket, Key=REFUSAL_MARKER, Body=b'',
+                                    ContentType='text/plain')
+    print(f"s3://{bucket}/{REFUSAL_MARKER} written")
 
 
 if __name__ == '__main__':

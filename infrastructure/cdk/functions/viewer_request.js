@@ -200,7 +200,9 @@ function rewrite(event) {
 
 var MEMBER_COOKIE = 'atlas_member';
 var MEMBER_KEY = '_member_cookie_key';
-// The page S3 refuses (no GetObject grant): its 403 shows the login page.
+// An object S3 refuses (it exists, CloudFront has no GetObject grant on it): its
+// 403 shows the login page. scripts/sync_member_cookie_key.py creates it; a
+// missing key would be a 404, because CloudFront may list the private bucket.
 var REFUSED = '/_member_required';
 
 async function kvsGet(key) {

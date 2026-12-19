@@ -199,10 +199,13 @@ flowchart TB
   you may change), not a tier of what you may see. A published version is
   meant to be usable at both tiers
   ([data_architecture.md](data_architecture.md#versions-and-publish)).
-- **Gap (2026-12):** a version's private layers and outlets are archived in
-  the private bucket but not served, so members see private data only in
-  staging. Designed fix:
-  [development/versions_and_access_design.md](development/versions_and_access_design.md).
+- **A version's private part** (since 2026-12-18): its private layers and
+  outlets stay in the private bucket's stamped archive; publish writes where
+  they are to the `atlas-member-routes-{env}` KeyValueStore
+  (`member_routes.py`), and the viewer function serves them at the version's
+  own URLs to holders of a valid member cookie, else the login page
+  ([development/versions_and_access_design.md](development/versions_and_access_design.md)).
+  Versions published before then serve only their public part.
 - **Public** outlets of published versions are in the outlets bucket and need
   no login. Everything under `/{atlas}/staging/` needs that atlas's signed
   cookies.

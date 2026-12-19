@@ -156,10 +156,11 @@ substitute for a version: a member should never need staging to see published
 data. Visibility has two tiers, public and members; *admin* is a capability
 (what you may change), not a tier of what you may see.
 
-> **Transition (2026-12):** publish stores a version's private layers and
-> outlets but serves only its public part, so members can see private data
-> only in staging. The fix is designed in
-> [development/versions_and_access_design.md](development/versions_and_access_design.md).
+> **Transition (2026-12):** since 2026-12-18 publish also tells CloudFront
+> where a version's private layers and outlets are, and members open them at
+> the version's own URLs
+> ([development/versions_and_access_design.md](development/versions_and_access_design.md)).
+> Versions published before then serve only their public part.
 
 `staging` is the one editable copy of the dataswale. A **version** is a
 frozen, timestamped snapshot of staging, recorded as a STAC catalog under

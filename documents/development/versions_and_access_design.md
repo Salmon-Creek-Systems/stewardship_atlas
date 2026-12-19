@@ -1,9 +1,11 @@
 # Versions and Access: Design
 
-**Status (2026-12-18):** in progress. SQL (step 2) is live. The member cookie,
-the router (`viewer_request.js` rule 9), publish's KeyValueStore entries
-(`member_routes.py`) and the STAC links are written and tested, not deployed:
-they wait on the CDK step. This replaces the
+**Status (2026-12-18):** steps 1–6 live on prod: SQL, the member cookie, the
+router (`viewer_request.js` rule 9), publish's KeyValueStore entries
+(`member_routes.py`), the STAC links and the CDK. Verified on grange: members
+open its private console, webmap and layers at version URLs, signed-out
+visitors get the login page. Left: the console merge (step 7) and the
+Refresh pass over the other atlases (step 8). This replaces the
 three-tier visibility model (public / internal / admin) with two tiers, and
 makes a published version usable at every tier. Simplified on purpose; this is
 not an implementation spec.
