@@ -17,6 +17,14 @@ webedit and 3dview. A roads REBUILD DROPS HAND EDITS (#200): don't use this on
 scvfd, kennedy or gilhamhike. It expects one `roads` layer fed by `public_roads`
 (Overture) and one `creeks` layer (NHD), not split layers like south_fork_eel's.
 
+--county-roads is for an atlas whose roads are the Humboldt County (HumTrans)
+data, like scvfd: those have no `class`, so the bands and widths go by the
+county's FUNCTIONAL field. It changes only the layers' style, never the roads
+inlet, so it needs NO ROADS REBUILD and hand edits stay.
+
+--label-minzoom LAYER=ZOOM (repeatable) starts another layer's labels at that
+zoom, e.g. buildings=13 for house numbers.
+
 --secondary-is-major shows secondary roads from zoom 8, for an atlas with no
 highway. Any webmap without show_user_location gets it (the push check needs it;
 /create atlases made before 2026-12-17 lack it). Only the changed objects are rewritten, so the rest keeps its formatting.
@@ -32,6 +40,28 @@ CONFIG_DIR = Path(__file__).resolve().parents[2] / 'configuration'
 # creeks_banded, overture_roads_banded), so new atlases and this script agree.
 # A hand-drawn line has no class: the templates treat it as residential.
 ROAD_CLASS = ["coalesce", ["get", "class"], "residential"]
+
+
+# County (HumTrans) roads: the zoom each FUNCTIONAL value first shows at, and its
+# width. A road with none (mostly hand-drawn) counts as a local road; a value
+# not listed here shows from COUNTY_ALL_FROM. Scot approved these for scvfd.
+COUNTY_CLASS = ["coalesce", ["get", "FUNCTIONAL"], "Local Roads"]
+COUNTY_FROM = {"Principal Arterials": 8, "Major Collectors": 10, "Minor Collectors": 10,
+               "Local Roads": 13, "Private": 13}
+COUNTY_ALL_FROM = 15
+COUNTY_WIDTHS = {"Principal Arterials": 11, "Major Collectors": 9, "Minor Collectors": 7}
+COUNTY_DEFAULT_WIDTH = 4
+
+# Delta archive folders whose contents never reached the layer. Applied deltas
+# are in work/, so that one has to be checked.
+UNAPPLIED_DIRS = ('rejected', 'discarded')
+
+
+def hand_edits(delta_names):
+    """The roads deltas a rebuild would drop, from paths relative to deltas/roads/."""
+    return [name for name in delta_names
+            if name.split('/')[0] not in UNAPPLIED_DIRS
+            and not name.split('/')[-1].startswith('public_roads__')]
 
 
 def _shared(name):
@@ -66,6 +96,28 @@ def paints(secondary_is_major):
     return result
 
 
+def county_roads_paint():
+    """The roads paint, by the county's FUNCTIONAL field instead of `class`."""
+    opacity = ["step", ["zoom"]]
+    for i, zoom in enumerate(sorted(set(COUNTY_FROM.values()))):
+        shown = [name for name, start in COUNTY_FROM.items() if start <= zoom]
+        opacity += ([] if i == 0 else [zoom]) + [["match", COUNTY_CLASS, shown, 1, 0]]
+    opacity += [COUNTY_ALL_FROM, 1]
+    width = ["match", COUNTY_CLASS]
+    for name, value in COUNTY_WIDTHS.items():
+        width += [name, value]
+    width.append(COUNTY_DEFAULT_WIDTH)
+
+    def with_width(expression):
+        if expression == ["get", "vector_width"]:
+            return copy.deepcopy(width)
+        if isinstance(expression, list):
+            return [with_width(part) for part in expression]
+        return expression
+    return {'line-width': with_width(banded_layers()['roads']['paint']['line-width']),
+            'line-opacity': opacity}
+
+
 def splice(text, old, new):
     """Replace the one JSON object in `text` equal to `old`, leaving the rest alone."""
     decoder, hits = json.JSONDecoder(), []
@@ -87,18 +139,25 @@ def splice(text, old, new):
     return text[:start] + body + text[end:]
 
 
-def apply(text, secondary_is_major=False):
+def apply(text, secondary_is_major=False, county_roads=False, label_minzooms=None):
     props = json.loads(text)['features'][0]['properties']
     layers = props['layers']
     if isinstance(layers, list):
         layers = {layer['name']: layer for layer in layers}
     banded = banded_layers()
-    for name, paint in paints(secondary_is_major).items():
+    layer_paints = paints(secondary_is_major)
+    if county_roads:
+        layer_paints['roads'] = county_roads_paint()
+    for name, paint in layer_paints.items():
         new = copy.deepcopy(layers[name])
         new['vis'] = {**new.get('vis', {}), **banded[name]['vis']}
         new['paint'] = {**new.get('paint', {}), **paint}
         new['label_minzoom'] = banded[name]['label_minzoom']   # labels don't follow the bands
         text = splice(text, layers[name], new)
+    for name, zoom in (label_minzooms or {}).items():
+        text = splice(text, layers[name], {**layers[name], 'label_minzoom': zoom})
+    if county_roads:
+        return add_show_user_location(text)
     inlet = props['assets']['public_roads']
     alterations = copy.deepcopy(inlet.get('alterations')
                                 or (inlet.get('config') or {}).get('alterations')
@@ -138,9 +197,12 @@ if __name__ == '__main__':
     ap.add_argument('source')
     ap.add_argument('out')
     ap.add_argument('--secondary-is-major', action='store_true')
+    ap.add_argument('--county-roads', action='store_true')
+    ap.add_argument('--label-minzoom', action='append', default=[], metavar='LAYER=ZOOM')
     args = ap.parse_args()
+    label_minzooms = {name: int(zoom) for name, zoom in (v.split('=') for v in args.label_minzoom)}
     with open(args.source) as f:
-        result = apply(f.read(), args.secondary_is_major)
+        result = apply(f.read(), args.secondary_is_major, args.county_roads, label_minzooms)
     with open(args.out, 'w') as f:
         f.write(result)
     print(args.out)

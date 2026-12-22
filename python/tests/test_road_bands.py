@@ -143,6 +143,41 @@ class TestOneOffScript(unittest.TestCase):
         # The template itself is untouched.
         self.assertNotIn('secondary', json.dumps(LAYERS['roads_banded']['paint']['line-opacity'][2]))
 
+    def county(self):
+        source = json.loads(self.source())
+        source['features'][0]['properties']['layers']['buildings'] = {'geometry_type': 'polygon', 'add_labels': True}
+        text = json.dumps(source, indent=2)
+        return self.props(text), self.props(bands.apply(text, county_roads=True, label_minzooms={'buildings': 13}))
+
+    def test_county_roads_changes_only_style(self):
+        before, after = self.county()
+        self.assertEqual(before['assets']['public_roads'], after['assets']['public_roads'])
+        self.assertNotIn('vector_width', json.dumps(after['layers']['roads']['paint']))
+        self.assertNotIn('"class"', json.dumps(after['layers']['roads']['paint']))
+        self.assertEqual(after['layers']['creeks']['paint'], LAYERS['creeks_banded']['paint'])
+        self.assertEqual(after['layers']['buildings'], {**before['layers']['buildings'], 'label_minzoom': 13})
+
+    def test_county_bands_show_each_road_from_its_zoom(self):
+        _, after = self.county()
+        step = after['layers']['roads']['paint']['line-opacity']
+        # [step, [zoom], first, z, out, z, out, ...]
+        shown = {8: step[2], **dict(zip(step[3::2], step[4::2]))}
+        self.assertEqual(sorted(shown), [8, 10, 13, 15])
+        self.assertEqual(shown[8][2], ['Principal Arterials'])
+        self.assertEqual(set(shown[10][2]) - set(shown[8][2]), {'Major Collectors', 'Minor Collectors'})
+        self.assertEqual(set(shown[13][2]) - set(shown[10][2]), {'Local Roads', 'Private'})
+        self.assertEqual(shown[15], 1)   # Unclassified and anything unforeseen
+
+
+class TestHandEdits(unittest.TestCase):
+    def test_applied_edits_in_work_count(self):
+        names = ['public_roads__20261201_000000__create.geojson',
+                 'work/public_roads__20261201_000000__create.geojson',
+                 'work/webedit__20261114_044527__delete.geojson',
+                 'webedit__20261115_000000__create.geojson',
+                 'rejected/webedit__20261116_000000__create.geojson']
+        self.assertEqual(bands.hand_edits(names), [names[2], names[3]])
+
 
 if __name__ == '__main__':
     unittest.main()

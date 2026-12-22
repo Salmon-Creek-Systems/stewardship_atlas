@@ -11,8 +11,8 @@
 #
 # Stops before changing anything if:
 #   * the atlas is scvfd, kennedy or gilhamhike (hand-edited roads, #200), or
-#   * its roads layer has any delta that isn't from the public_roads inlet
-#     (a roads rebuild drops hand edits).
+#   * its roads layer has any delta, applied (work/) or not, that isn't from the
+#     public_roads inlet (a roads rebuild drops hand edits).
 # It picks --secondary-is-major itself when the roads layer has no motorway,
 # trunk or primary road, so the zoomed-out map isn't empty.
 #
@@ -52,6 +52,8 @@ echo "== 1. Checking $ATLAS ($ENV): roads deltas and road classes"
 MAJOR_FLAG="$("$PY" - "$ATLAS" "$ENV" "$MAJOR" <<'EOF'
 import json, sys
 import boto3
+sys.path.insert(0, 'scripts/one_off')
+from road_creek_zoom_bands import hand_edits
 atlas, env, major = sys.argv[1:4]
 bucket = f'scs-atlas-private-{env}'
 s3 = boto3.client('s3')
@@ -65,11 +67,11 @@ def keys(prefix):
 if not keys(f'{atlas}/staging/atlas.geojson'):
     sys.exit(f'No atlas named {atlas} in {bucket}.')
 
-# Hand edits live as deltas whose source isn't the inlet. Archives under a
-# subdirectory (rejected/ and the like) don't count.
+# Hand edits are deltas from any source but the inlet. Applied ones are in work/.
+# (No unpaired apostrophes in here: macOS bash 3.2 misreads them inside a heredoc.)
 prefix = f'{atlas}/staging/deltas/roads/'
-deltas = [k[len(prefix):] for k in keys(prefix) if '/' not in k[len(prefix):]]
-other = [d for d in deltas if not d.startswith('public_roads__')]
+deltas = [k[len(prefix):] for k in keys(prefix) if not k.endswith('/')]
+other = hand_edits(deltas)
 if other:
     sys.exit('Stopping: roads has deltas a rebuild would drop:\n  ' + '\n  '.join(other))
 print(f'   {len(deltas)} roads delta(s), all from public_roads: safe to rebuild', file=sys.stderr)
