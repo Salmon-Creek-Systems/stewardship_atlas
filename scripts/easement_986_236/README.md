@@ -88,7 +88,8 @@ Outputs in `OUT_DIR`:
 
 It finishes by printing the S3 upload and refresh commands for the atlas. It doesn't run
 them. The scvfd layers are configured in `configuration/scvfd.geojson` (commit `5ce5fa7`):
-admin-only, shown only in `private_webmap`.
+admin-only, shown only in `private_webmap`. Since 2026-12-22 they are
+in the `land_clusters` atlas instead, in its `land_webmap`.
 
 Tests: `python/tests/test_easement_traverse.py` covers bearing parsing, the traverse, the fit,
 the cross-sections, and pins the transcribed courses' net displacement.

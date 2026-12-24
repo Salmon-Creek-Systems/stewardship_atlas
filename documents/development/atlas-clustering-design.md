@@ -476,6 +476,8 @@ Mode B (seeded growth), Mode D (community detection), carbon, shared NTMP, commu
 
 ### 10.1 Prototype (scvfd, December 2026)
 
+*Moved 2026-12-22: the layers and `land_webmap` now live in their own atlas, `land_clusters`. The pilot area is unchanged.*
+
 A sprint to something visible, not the general system above. Branch `feature/land-clusters`; code and run steps in `scripts/land_clusters/` (README there). The aim is a map Scot and Tim can look at, so choices favor speed and simplicity over accuracy and reuse.
 
 **What it is not.** No lens YAML, no graph stored in the dataswale, no editable willingness layer, no public or internal outlets, no what-if UI. The lenses are Python functions with their thresholds in plain dicts. The analysis is a one-off script in the style of `scripts/easement_986_236/`. Generalize only after it has shown something worth keeping.
@@ -510,12 +512,12 @@ A sprint to something visible, not the general system above. Branch `feature/lan
 
 Scores are Importance, Threat, Strategic and Readiness, each 0..1, weighted per lens (forest and riparian 0.3/0.3/0.3/0.1; burn 0.35/0.35/0.2/0.1; egress 0.45/0.45/0/0.1). Threat is THP proximity for forest and riparian, buildings on the open land for burn, and road length behind the entrance plus canopy for egress. Each cluster and keystone has a one-line reason.
 
-**View: `land_webmap`**, an admin webmap in scvfd at `scvfd/staging/outlets/land_webmap/`. Each lens is its own pair of layers, toggled in the Visibility panel so lenses can be compared:
+**View: `land_webmap`**, an admin webmap in `land_clusters` at `land_clusters/staging/outlets/land_webmap/`. Each lens is its own pair of layers, toggled in the Visibility panel so lenses can be compared:
 - **`{lens}`:** every parcel. Fill color = cluster (categorical); fill opacity = the cluster's score band, by rank within the lens (top third High 0.8, Medium 0.5, Low 0.22). Eligible non-members are faint gray, ineligible parcels transparent, already-protected parcels green. The popup shows cluster, band, scores, keystone, reason, interest and `excluded_by`.
 - **`{lens}_keystones`:** keystone outlines (parcel boundaries or road segments). Black for critical and bridge, magenta for gap, red for road bottlenecks. The popup gives the reason.
 - **`land_parcels`:** all shared attributes, outline only.
 
-Forest starts on; the other lenses start hidden. The layers load from `scvfd/imports/` with `s3_geojson` and `bbox_filter: false`, so edge parcels stay. On the cloud, "admin" means anyone with an scvfd login; acceptable for GIS facts and fake interest, not for real willingness data (#228).
+Forest starts on; the other lenses start hidden. The layers load from `land_clusters/imports/` with `s3_geojson` and `bbox_filter: false`, so edge parcels stay. On the cloud, "admin" means anyone with a login to that atlas; acceptable for GIS facts and fake interest, not for real willingness data (#228).
 
 **Tests** (`python/tests/test_land_clusters.py`, networkx only), on small hand-built graphs:
 - clusters contain only eligible parcels and meet their constraints
