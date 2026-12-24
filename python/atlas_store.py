@@ -257,7 +257,7 @@ def current_prefix(atlas_name: str) -> str:
 # versions. A version named like one of them would land on top of it.
 RESERVED_ATLAS_SEGMENTS = frozenset({
     'current', 'current.json', 'staging', 'layers', 'catalog', 'jobs', 'tmp',
-    'media', 'outlets', 'CURRENT'})
+    'media', 'outlets', 'CURRENT', 'ingest'})
 
 
 # First path segments of the site that are not atlases, so no atlas may take

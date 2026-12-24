@@ -750,7 +750,7 @@ This is the quickest way to monitor incoming photos day-to-day without running a
 
 ### Who Can Send Photos
 
-Anyone can submit photos by email: `/ingest/email_photo` has no sender check (since `8f303be`). `admin_emails` in the atlas config no longer gates email; it still decides who Google Sheets exports are shared with. Per-purpose sender rules are #61, and splitting the field is #98.
+Anyone can submit photos by email: `/ingest/email_photo` has no sender check (since `8f303be`), but each photo waits in the atlas's Photo Queue until an admin uses it (`python/ingest_queue.py`; see [Review Submitted Photos](help/photo_queue.md)). `admin_emails` in the atlas config no longer gates email; it still decides who Google Sheets exports are shared with. Per-purpose sender rules are #61, and splitting the field is #98.
 
 ### Inspecting and Reprocessing Stuck Emails
 

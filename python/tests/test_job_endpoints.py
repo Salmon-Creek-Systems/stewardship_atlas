@@ -303,5 +303,51 @@ class TestRenderWorkerWake(TestCreateAtlas):
                          "queue jobs through webapp._submit, which wakes the render worker")
 
 
+class UseQueuedPhotoTest(JobEndpointTest):
+    """/ingest/queue/{atlas}/{item}/use claims the photo and queues a job."""
+
+    def setUp(self):
+        super().setUp()
+        import ingest_queue
+        import webapp_ingest
+        from photo_fixtures import jpeg
+        config = json.loads(json.dumps(CONFIG))
+        config['dataswale'] = {'bbox': {'north': 41, 'south': 39, 'east': -123, 'west': -125},
+                               'layers': [{'name': 'photos', 'geometry_type': 'point'}]}
+        config['email_photo_default_layer'] = 'photos'
+
+        @contextmanager
+        def config_session(swale, purpose):
+            yield SimpleNamespace(config=config)
+
+        for p in (patch.object(webapp, '_config_session', config_session),
+                  patch.object(webapp_ingest, 'clients', lambda: (self.s3, 'privb'))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.queue = ingest_queue
+        self.item = ingest_queue.add(self.s3, 'privb', 'testatlas', 'email', jpeg(40.0, -124.0),
+                                     'a.jpg', '2026-12-20T18:00:00+00:00', subject='Gate')
+        self.http = TestClient(webapp.app)
+
+    def use(self, **body):
+        return self.http.post(f"/ingest/queue/testatlas/{self.item['id']}/use", json=body)
+
+    def test_use_queues_one_job_with_the_admins_changes(self):
+        response = self.use(title='New')
+        self.assertEqual(response.status_code, 200, response.text)
+        [(queue, message)] = self.sqs.sent
+        self.assertEqual(queue, 'q-jobs')
+        params = webapp.atlas_jobs.read_status(self.s3, 'privb', 'testatlas', message['id'])['params']
+        self.assertEqual((params['title'], params['layer'], params['lat']), ('New', 'photos', 40.0))
+        self.assertEqual(self.use().status_code, 409)      # a double-click
+        self.assertEqual(len(self.sqs.sent), 1)
+
+    def test_a_job_that_cannot_be_queued_releases_the_photo(self):
+        with patch.object(webapp, 'submit_job', side_effect=RuntimeError('no queue')):
+            with self.assertRaises(RuntimeError):
+                self.use()
+        self.assertIsNone(self.queue.get(self.s3, 'privb', 'testatlas', self.item['id'])['claim'])
+
+
 if __name__ == '__main__':
     unittest.main()

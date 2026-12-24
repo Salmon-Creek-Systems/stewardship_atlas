@@ -502,7 +502,7 @@ if (uploadPhotoBtn) {
                     return r.json().then(function(data) { return {ok: r.ok, data: data}; });
                 }).then(function(result) {
                     if (result.ok && result.data.status === 'ok') {
-                        showSuccessNotification('Photo added at ' + result.data.lat.toFixed(5) + ', ' + result.data.lon.toFixed(5));
+                        showSuccessNotification('Photo sent. It will appear once an admin approves it.');
                     } else {
                         showErrorPopup('Photo upload failed: ' + (result.data.detail || 'unknown error'));
                     }

@@ -78,6 +78,7 @@ ROUTE_ROLES = {
 
     # Public contributions, as on the box.
     '/comment/{swalename}/{layer_name}': PUBLIC,
+    # The handler requires a member: the atlas is named in the body, not the path.
     '/ingest/web_photo': PUBLIC,
 
     # The email-photo Lambda, by service token.

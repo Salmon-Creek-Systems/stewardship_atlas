@@ -102,7 +102,7 @@ everything; compute is borrowed for the length of a request or a job.**
 | Jobs Lambda | Same image; light jobs (publish, most refreshes and materializes, layer changes). | `python/jobs_handler.py`, `python/atlas_job_consumer.py` |
 | Render worker | Fargate, 4 vCPU / 16 GB: QGIS, Chromium, GDAL, tippecanoe, big inlets, `/create`. | `infrastructure/cdk/render_worker.py`, `infrastructure/worker/Dockerfile` |
 | Cognito | Users, Google sign-in, and the groups that grant access. | `python/atlas_auth.py`, `python/webapp_auth.py` |
-| Email Lambda | Turns an emailed photo into an API call. | `infrastructure/lambda/email_photo_handler.py` |
+| Email Lambda | Turns each emailed photo into an API call. The photo then waits in the atlas's private review queue (`{atlas}/ingest/pending/`) until an admin uses it. | `infrastructure/lambda/email_photo_handler.py` |
 | Usage report | Hourly: CloudFront logs → cleaned logs → GoAccess report at `/api/usage/`. | `scripts/usage_report.py` |
 
 ---
@@ -176,7 +176,7 @@ flowchart LR
         d2["COGs: rasters for maps"]
     end
     subgraph ingress ["atlas-ingress (30 d)"]
-        i1["incoming/ raw SES mail<br/>images/ large photos<br/>quarantine/no-gps/"]
+        i1["incoming/ raw SES mail<br/>images/ large photos"]
     end
     subgraph logs ["scs-atlas-logs-{env} (30 d)"]
         l1["CloudFront access logs<br/>(with cookies)"]
@@ -383,6 +383,7 @@ flowchart LR
 
     deltas[("{atlas}/staging/deltas/{layer}/<br/>one file per change, with its source")]
     layers[("{atlas}/staging/layers/{layer}/")]
+    queue[("{atlas}/ingest/pending/<br/>photo queue, private")]
     photos[("scs-atlas-data<br/>photo files")]
 
     ext --> inlet
@@ -396,10 +397,10 @@ flowchart LR
     inlet --> deltas
     webedit --> deltas
     sheets --> deltas
-    webphoto --> deltas
-    email --> deltas
-    webphoto --> photos
-    email --> photos
+    webphoto --> queue
+    email --> queue
+    queue -- "an admin presses Use" --> deltas
+    queue -- "an admin presses Use" --> photos
     deltas -- "refresh applies, in timestamp order" --> layers
     create --> layers
 ```
@@ -425,13 +426,15 @@ sequenceDiagram
     Ph->>SES: mail to scvfd@fireatlas.org
     SES->>I: incoming/{message}
     I->>L: S3 event
-    L->>L: find the photo, read subject and body
+    L->>L: find the photos, read subject and body (then, for each photo:)
     L->>I: large photo → images/{email}/{file}
     L->>CF: POST /api/ingest/email_photo + service token
     CF->>A: + origin token
-    A->>A: GPS from EXIF (none → 400)
-    A->>D: photo file (public by URL)
-    A->>P: delta on the photo layer, refresh it
+    A->>P: queue it: ingest/pending/{id}/ (with or without GPS)
+    Note over A,P: an admin reviews it in the console and presses Use
+    A->>P: use_photo job (jobs Lambda)
+    P->>D: photo file (public by URL)
+    A->>P: delta on the chosen layer, refresh it
 ```
 
 ---
@@ -553,8 +556,9 @@ Two things are public by design and worth remembering:
 
 - **Photo files** in `scs-atlas-data` are readable by anyone with the URL
   (long and unguessable), even when the layer listing them is private.
-- **Contributions:** anyone may email a photo or comment on a feature. They
-  land in staging and reach a published map only when an admin publishes.
+- **Contributions:** anyone may email a photo or comment on a feature. A
+  photo waits for an admin's approval; a comment lands in staging. Both reach
+  a published map only when an admin publishes.
 
 The user-facing version of all this is the help page
 [Data Access: Public and Private, Reading and Writing](help/data_access.md).

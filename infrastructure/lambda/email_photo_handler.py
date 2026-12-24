@@ -16,6 +16,8 @@ Environment variables:
                           The box's code only reads image_data, so this stays
                           off until cutover.
 """
+from __future__ import annotations   # "str | None" on the local Python 3.9
+
 import base64
 import email
 import json
@@ -59,6 +61,25 @@ def staged_image_key(email_key, filename):
     """incoming/abc + IMG_1.jpg -> images/abc/IMG_1.jpg"""
     email_id = email_key.split("/", 1)[-1]
     return f"{STAGED_IMAGE_PREFIX}{email_id}/{os.path.basename(filename)}"
+
+
+# Signature logos and icons arrive as image parts too. Beside a real photo,
+# anything smaller than this is taken for one; an email's only image is kept
+# whatever its size.
+MIN_PHOTO_BYTES = 30_000
+
+
+def find_photos(msg):
+    """[(filename, bytes)] for the email's photos, in order."""
+    images = []
+    for part in msg.walk():
+        if part.get_content_maintype() != "image":
+            continue
+        data = part.get_payload(decode=True)
+        if data:
+            images.append((os.path.basename(part.get_filename() or "photo.jpg"), data))
+    photos = [image for image in images if len(image[1]) >= MIN_PHOTO_BYTES]
+    return photos or images[:1]
 
 
 def extract_body_text(msg) -> str:
@@ -112,16 +133,8 @@ def handler(event, context):
         logger.error("Could not determine atlas name from To: header — skipping")
         return
 
-    # Find first image attachment
-    image_bytes = None
-    filename = None
-    for part in msg.walk():
-        if part.get_content_maintype() == "image":
-            image_bytes = part.get_payload(decode=True)
-            filename = os.path.basename(part.get_filename() or "photo.jpg")
-            break
-
-    if not image_bytes:
+    photos = find_photos(msg)
+    if not photos:
         logger.info("No image attachment found — skipping")
         return
 
@@ -130,16 +143,38 @@ def handler(event, context):
 
     body_text = extract_body_text(msg)
 
-    payload = {
-        "subject": subject,
-        "sender": sender,
-        "atlas_name": atlas_name,
-        "filename": filename,
-        "received_at": datetime.now(timezone.utc).isoformat(),
-        "body_text": body_text,
-    }
+    received_at = datetime.now(timezone.utc).isoformat()
+    refused = 0
+    for n, (filename, image_bytes) in enumerate(photos, 1):
+        resp = submit(bucket, key, n, filename, image_bytes, {
+            "subject": subject,
+            "sender": sender,
+            "atlas_name": atlas_name,
+            "received_at": received_at,
+            "body_text": body_text,
+        })
+        logger.info(f"Webapp response: {resp.status_code} {resp.text}")
+        if resp.status_code != 200:
+            refused += 1
+
+    # Every photo is in the atlas's review queue, with or without a location,
+    # so the raw email is no longer needed.
+    if not refused:
+        s3.delete_object(Bucket=bucket, Key=key)
+        logger.info(f"Deleted {key} from {bucket}")
+    else:
+        logger.error(f"{refused} of {len(photos)} photos refused — leaving the email in "
+                     f"the bucket for inspection")
+
+
+def submit(bucket, key, n, filename, image_bytes, fields):
+    """POST one photo to the API's review queue."""
+    # The same on every retry of this email, so a photo is never queued twice.
+    payload = {**fields, "filename": filename, "submission_id": f"{key}#{n}"}
     staged_key = None
     if image_by_reference():
+        # Phones name every attachment alike (image0.jpeg), but each is posted
+        # and deleted before the next is staged.
         staged_key = staged_image_key(key, filename)
         s3.put_object(Bucket=bucket, Key=staged_key, Body=image_bytes)
         payload["image_key"] = staged_key
@@ -150,31 +185,11 @@ def handler(event, context):
     token = service_token()
     if token:
         headers[SERVICE_TOKEN_HEADER] = token
-
     try:
-        resp = requests.post(f"{WEBAPP_URL}/ingest/email_photo", json=payload,
+        return requests.post(f"{WEBAPP_URL}/ingest/email_photo", json=payload,
                              headers=headers, timeout=90)  # > the API's 60 s
     finally:
         # The API has copied it (or refused it); the raw email is what is kept
         # for a retry or for inspection.
         if staged_key:
             s3.delete_object(Bucket=bucket, Key=staged_key)
-    logger.info(f"Webapp response: {resp.status_code} {resp.text}")
-
-    if resp.status_code == 200:
-        s3.delete_object(Bucket=bucket, Key=key)
-        logger.info(f"Deleted {key} from {bucket}")
-    elif resp.status_code == 400:
-        try:
-            detail = resp.json().get("detail", "")
-        except Exception:
-            detail = resp.text
-        if "No GPS" in detail:
-            no_gps_key = "quarantine/no-gps/" + key.split("/", 1)[-1]
-            s3.copy_object(Bucket=bucket, CopySource={"Bucket": bucket, "Key": key}, Key=no_gps_key)
-            s3.delete_object(Bucket=bucket, Key=key)
-            logger.info(f"Moved {key} to {no_gps_key} (no GPS data)")
-        else:
-            logger.error(f"Webapp returned 400 — leaving in bucket for inspection: {detail}")
-    else:
-        logger.error(f"Webapp returned {resp.status_code} — leaving in bucket for inspection")

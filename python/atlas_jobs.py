@@ -32,7 +32,7 @@ import uuid
 
 KINDS = ('materialize', 'refresh_layer', 'publish', 'slides',
          'add_layer', 'edit_layer', 'delete_layer', 'set_federation', 'create_atlas',
-         'refresh_console')
+         'refresh_console', 'use_photo')
 QUEUED, RUNNING, SUCCEEDED, FAILED = 'queued', 'running', 'succeeded', 'failed'
 FINISHED = (SUCCEEDED, FAILED)
 TARGETS = ('lambda', 'box')
@@ -47,7 +47,8 @@ def _now() -> str:
 
 def new_job(atlas: str, kind: str, requested_by: str = None, **params) -> dict:
     """A queued job. ``params`` are kind-specific: ``asset``; ``layer``,
-    ``mode``, ``cascade``; ``tour``, ``gslides``; for ``create_atlas`` see
+    ``mode``, ``cascade``; ``tour``, ``gslides``; for ``use_photo`` see
+    ``ingest_queue.claim``; for ``create_atlas`` see
     ``atlas_create``."""
     if kind not in KINDS:
         raise ValueError(f"unknown job kind {kind!r}; expected one of {KINDS}")
@@ -115,7 +116,7 @@ def route(config: dict, job: dict, layer_inlets=None) -> str:
         # last publish (tippecanoe), so the version is consistent with itself.
         return 'box'
     if kind in ('publish', 'add_layer', 'edit_layer', 'delete_layer', 'set_federation',
-                'refresh_console'):
+                'refresh_console', 'use_photo'):
         # Layer changes re-materialize the webmaps and console, never a PDF.
         return 'lambda'
     if kind == 'slides':

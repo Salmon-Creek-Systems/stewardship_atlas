@@ -426,6 +426,59 @@
   </div>
 </div>
 
+<!-- Photo queue (administration view): submitted photos waiting for a decision -->
+<div id="iq-modal" class="modal-backdrop" hidden>
+  <div class="modal modal-xwide" role="dialog" aria-labelledby="iq-title">
+    <div class="modal-head">
+      <h3 id="iq-title" class="modal-title">Photo Queue</h3>
+      <a href="/local/documents/help/photo_queue.html" target="_blank" class="help-icon" title="Help: the photo queue">?</a>
+    </div>
+    <div class="field-hint">Photos sent by email or from the edit map wait here until you decide.</div>
+    <ul id="iq-list" class="iq-list"></ul>
+    <div id="iq-status" class="modal-status"></div>
+    <div class="modal-actions">
+      <button onclick="iqLoad()" class="btn btn-sm">Reload</button>
+      <button onclick="closePhotoQueue()" class="btn btn-sm">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="iq-email-modal" class="modal-backdrop" hidden>
+  <div class="modal modal-wide" role="dialog" aria-labelledby="iq-email-title">
+    <h3 id="iq-email-title" class="modal-title">Email the sender</h3>
+    <div class="field-hint" id="iq-email-to"></div>
+    <label class="field-label" for="iq-subject">Subject</label>
+    <input id="iq-subject" class="field-input" type="text">
+    <label class="field-label" for="iq-body">Message</label>
+    <textarea id="iq-body" class="field-input" rows="11"></textarea>
+    <div class="field-hint">Sending also takes the photo off the queue. A copy is kept.</div>
+    <div id="iq-email-status" class="modal-status"></div>
+    <div class="modal-actions">
+      <button onclick="iqHide('iq-email-modal')" class="btn btn-sm">Cancel</button>
+      <button id="iq-send" onclick="iqSendEmail()" class="btn btn-primary btn-sm">Send</button>
+    </div>
+  </div>
+</div>
+
+<div id="iq-place-modal" class="modal-backdrop" hidden>
+  <div class="modal modal-wide" role="dialog" aria-labelledby="iq-place-title">
+    <h3 id="iq-place-title" class="modal-title">Set the location</h3>
+    <div class="field-hint">Click the map, or type a latitude and longitude. The outline is the atlas’s area.</div>
+    <div id="iq-place-map" class="iq-place-map"></div>
+    <label class="field-label" for="iq-coords">Latitude, longitude</label>
+    <input id="iq-coords" class="field-input" type="text" placeholder="40.2056, -123.9356" oninput="iqTypedCoords()">
+    <div class="modal-actions">
+      <button onclick="iqHide('iq-place-modal')" class="btn btn-sm">Cancel</button>
+      <button id="iq-place-save" onclick="iqSavePlace()" class="btn btn-primary btn-sm" disabled>Set location</button>
+    </div>
+  </div>
+</div>
+
+<div id="iq-photo-modal" class="modal-backdrop" onclick="iqHide('iq-photo-modal')" hidden>
+  <img id="iq-photo" class="iq-photo" alt="Submitted photo">
+</div>
+<div id="iq-hover" class="iq-hover" hidden><div id="iq-hover-map" class="iq-hover-map"></div></div>
+
 <div id="federate-modal" class="modal-backdrop" hidden>
   <div class="modal" role="dialog" aria-labelledby="fd-title">
     <div class="modal-head">
@@ -1186,6 +1239,386 @@ function ppSubmitAdd() {
     });
 }
 
+// ── Photo queue (admin) ─────────────────────────────────
+// Backed by /ingest/queue/{atlas} (python/webapp_ingest.py, ingest_queue.py).
+// What the admin changes in a row is kept in iq.edits until they press Use.
+var IQ_DEPTH = [[25, 'is-high'], [10, 'is-mid'], [1, 'is-low']];   // red, orange, yellow
+var iq = {data: null, edits: {}, adding: {}, target: null, place: null, hoverMap: null, placeMap: null};
+
+function iqCall(path, body) {
+    var opts = body === undefined ? {} : {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+    return fetch(apiurl + '/ingest/queue/' + swalename + (path || ''), opts)
+        .then(function(r) { return r.json().catch(function() { return {}; })
+            .then(function(d) {
+                if (r.ok) return d;
+                if (r.status === 401) throw new Error(d.error === 'forbidden'
+                    ? 'Only this atlas’s admins can manage the photo queue.'
+                    : 'Your sign-in has expired. Sign in again and retry.');
+                throw new Error(typeof d.detail === 'string' ? d.detail
+                                                             : 'Something went wrong (' + r.status + ').');
+            }); });
+}
+
+function iqStatus(message, isError, id) {
+    var el = document.getElementById(id || 'iq-status');
+    el.textContent = message || '';
+    el.className = 'modal-status' + (isError ? ' is-error' : '');
+}
+
+function iqHide(id) { document.getElementById(id).hidden = true; }
+
+function iqShowCount(n) {
+    var level = IQ_DEPTH.find(function(d) { return n >= d[0]; });
+    document.querySelectorAll('.iq-depth').forEach(function(btn) {
+        btn.textContent = n;
+        btn.className = 'btn btn-sm btn-action build-btn iq-depth' + (level ? ' ' + level[1] : '');
+        btn.title = n === 1 ? '1 photo waiting' : n + ' photos waiting';
+        btn.setAttribute('aria-label', 'Photo queue: ' + btn.title);
+    });
+}
+
+function iqRefreshCount() {
+    iqCall('/count').then(function(d) { iqShowCount(d.count); })
+        .catch(function() { /* the button still opens the queue, which says why */ });
+}
+
+function iqMenuItem() {
+    var li = document.createElement('li');
+    var name = document.createElement('a');
+    name.href = '#';
+    name.textContent = 'Photo Queue';
+    name.onclick = function(e) { e.preventDefault(); openPhotoQueue(); };
+    var btn = document.createElement('button');
+    btn.className = 'btn btn-sm btn-action build-btn iq-depth';
+    btn.textContent = '…';
+    btn.style.marginLeft = '0.5em';
+    btn.onclick = openPhotoQueue;
+    li.appendChild(name);
+    li.appendChild(btn);
+    return li;
+}
+
+function openPhotoQueue() {
+    document.getElementById('iq-list').innerHTML = '';
+    document.getElementById('iq-modal').hidden = false;
+    iqLoad();
+}
+
+function closePhotoQueue() {
+    iqHide('iq-modal');
+    iqHoverOff();
+}
+
+function iqLoad() {
+    iqStatus('Loading…');
+    return iqCall().then(function(d) {
+        iq.data = d;
+        iqRender();
+        iqStatus('');
+    }).catch(function(err) { iqStatus('Could not load the queue: ' + err.message, true); });
+}
+
+function iqEdit(item) { return iq.edits[item.id] || (iq.edits[item.id] = {}); }
+
+// The item's location with the admin's change, if any, on top.
+function iqLocation(item) {
+    var e = iq.edits[item.id] || {};
+    var lat = e.lat !== undefined ? e.lat : item.lat, lon = e.lon !== undefined ? e.lon : item.lon;
+    if (lat === null || lon === null) return {state: 'missing', lat: null, lon: null};
+    var b = iq.data.bbox;
+    var inside = lat >= b.south && lat <= b.north && lon >= b.west && lon <= b.east;
+    return {state: inside ? 'inside' : 'outside', lat: lat, lon: lon};
+}
+
+function iqTime(iso) {
+    var t = new Date(iso);
+    return isNaN(t) ? iso : t.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'});
+}
+
+function iqRender() {
+    iqHoverOff();
+    var list = document.getElementById('iq-list');
+    list.innerHTML = '';
+    iq.data.items.forEach(function(item) { list.appendChild(iqRow(item)); });
+    if (!iq.data.items.length) list.innerHTML = '<li class="field-hint iq-empty">No photos waiting.</li>';
+    iqShowCount(iq.data.items.length);
+}
+
+function iqButton(text, cls, title, onclick) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-sm' + (cls ? ' ' + cls : '');
+    b.textContent = text;
+    b.title = title;
+    b.onclick = onclick;
+    return b;
+}
+
+function iqRow(item) {
+    var edit = iq.edits[item.id] || {};
+    var busy = item.adding || iq.adding[item.id];
+    var li = document.createElement('li');
+    li.className = 'iq-row';
+
+    var thumb = document.createElement('button');
+    thumb.type = 'button';
+    thumb.className = 'iq-thumb';
+    thumb.title = 'View the photo';
+    if (item.thumb) {
+        var img = document.createElement('img');
+        img.src = item.thumb;
+        img.alt = item.filename;
+        thumb.appendChild(img);
+    } else thumb.textContent = 'No preview';
+    thumb.onclick = function() { iqOpenPhoto(item); };
+    li.appendChild(thumb);
+
+    var info = document.createElement('div');
+    info.className = 'iq-info';
+    var title = document.createElement('input');
+    title.className = 'field-input';
+    title.type = 'text';
+    title.setAttribute('aria-label', 'Title');
+    title.value = edit.title !== undefined ? edit.title : item.title;
+    title.oninput = function() { iqEdit(item).title = title.value; };
+    info.appendChild(title);
+
+    var sub = document.createElement('div');
+    sub.className = 'people-sub';
+    sub.textContent = item.sender + ' · ' +
+        (item.captured_at ? 'taken ' + iqTime(item.captured_at) : 'received ' + iqTime(item.received_at));
+    sub.title = 'Received ' + iqTime(item.received_at) + (item.captured_at ? '' : '. The photo has no capture time.');
+    info.appendChild(sub);
+
+    var row = document.createElement('div');
+    row.className = 'iq-where';
+    row.appendChild(iqLocationButton(item));
+    var pin = iqButton('✎', '', 'Set or move the location', function() { iqOpenPlace(item); });
+    pin.setAttribute('aria-label', pin.title);
+    row.appendChild(pin);
+    var layer = document.createElement('select');
+    layer.className = 'field-input';
+    layer.setAttribute('aria-label', 'Layer');
+    var chosen = edit.layer !== undefined ? edit.layer : item.layer;
+    if (!chosen) layer.add(new Option('Pick a layer…', ''));
+    iq.data.layers.forEach(function(name) { layer.add(new Option(name, name, false, name === chosen)); });
+    layer.onchange = function() { iqEdit(item).layer = layer.value; iqRender(); };
+    row.appendChild(layer);
+    info.appendChild(row);
+
+    if (item.error) {
+        var err = document.createElement('div');
+        err.className = 'iq-error';
+        err.textContent = item.error;
+        info.appendChild(err);
+    }
+    li.appendChild(info);
+
+    var actions = document.createElement('div');
+    actions.className = 'iq-actions';
+    var use = iqButton(busy ? 'Adding…' : 'Use', 'btn-primary', 'Add this photo to the layer',
+                       function() { iqUse(item); });
+    var where = iqLocation(item);
+    if (where.state === 'missing') use.title = 'Set a location first (✎)';
+    else if (!chosen) use.title = 'Pick a layer first';
+    use.disabled = busy || where.state === 'missing' || !chosen;
+    var retry = iqButton('Retry', '', item.can_email ? 'Ask the sender for another photo'
+                                                     : 'No sender address to email',
+                         function() { iqOpenEmail(item, 'resubmit'); });
+    retry.disabled = busy || !item.can_email;
+    var del = iqButton('Delete', 'btn-danger', 'Take this photo off the queue (a copy is kept)',
+                       function() { iqDelete(item, del); });
+    del.disabled = busy;
+    [use, del, retry].forEach(function(b) { actions.appendChild(b); });
+    li.appendChild(actions);
+    if (busy) li.querySelectorAll('input, select, .iq-where button').forEach(function(el) { el.disabled = true; });
+    return li;
+}
+
+// X: no location, click to email the sender. ? and ✓: hover for a small map,
+// click for the webmap. A location the admin set counts like the photo's own.
+function iqLocationButton(item) {
+    var where = iqLocation(item);
+    if (item.lat === null) {
+        // Offered even once the admin has placed the photo.
+        var x = iqButton(where.state === 'missing' ? '✕ No location' : '✓ Placed by you',
+                         'iq-loc ' + (where.state === 'missing' ? 'is-missing' : 'is-inside'),
+                         item.can_email ? 'Email the sender that the photo wasn’t geotagged'
+                                        : 'No sender address to email',
+                         function() { iqOpenEmail(item, 'no_location'); });
+        x.disabled = !item.can_email;
+        if (where.state !== 'missing') {
+            if (where.state === 'outside') { x.textContent = '? Placed outside atlas'; x.classList.replace('is-inside', 'is-outside'); }
+            iqHoverable(x, where);
+        }
+        return x;
+    }
+    var a = document.createElement('a');
+    a.className = 'btn btn-sm iq-loc is-' + where.state;
+    a.textContent = where.state === 'inside' ? '✓ In atlas' : '? Outside atlas';
+    a.href = '../../webmap/?lat=' + where.lat + '&lng=' + where.lon + '&zoom=17';
+    a.target = '_blank';
+    a.setAttribute('aria-label', a.textContent + ': open in the web map');
+    iqHoverable(a, where);
+    return a;
+}
+
+function iqAreaFc() {
+    var b = iq.data.bbox;
+    return {type: 'FeatureCollection', features: [{type: 'Feature', properties: {}, geometry: {
+        type: 'Polygon', coordinates: [[[b.west, b.south], [b.east, b.south], [b.east, b.north],
+                                        [b.west, b.north], [b.west, b.south]]]}}]};
+}
+
+// Frame the atlas and the point, so a point outside the atlas shows too.
+function iqBounds(where) {
+    var b = iq.data.bbox;
+    var bounds = new maplibregl.LngLatBounds([b.west, b.south], [b.east, b.north]);
+    if (where && where.lat !== null) bounds.extend([where.lon, where.lat]);
+    return bounds;
+}
+
+function iqHoverable(el, where) {
+    el.onmouseenter = function() { iqHoverOn(el, where); };
+    el.onmouseleave = iqHoverOff;
+}
+
+function iqHoverOn(el, where) {
+    if (typeof maplibregl === 'undefined') return;
+    var box = document.getElementById('iq-hover');
+    box.hidden = false;
+    var r = el.getBoundingClientRect();
+    box.style.left = Math.max(8, Math.min(r.left, window.innerWidth - box.offsetWidth - 8)) + 'px';
+    box.style.top = (r.bottom + box.offsetHeight + 8 > window.innerHeight
+        ? Math.max(8, r.top - box.offsetHeight - 6) : r.bottom + 6) + 'px';
+    if (!iq.hoverMap) {
+        iq.hoverMap = areaMap('iq-hover-map', iqAreaFc(), iq.data.bbox, {interactive: false});
+        var dot = document.createElement('div');
+        dot.className = 'iq-dot';
+        iq.hoverDot = new maplibregl.Marker({element: dot});
+    }
+    iq.hoverMap.resize();
+    iq.hoverDot.setLngLat([where.lon, where.lat]).addTo(iq.hoverMap);
+    iq.hoverMap.fitBounds(iqBounds(where), {padding: 18, animate: false});
+}
+
+function iqHoverOff() { iqHide('iq-hover'); }
+
+function iqOpenPhoto(item) {
+    var img = document.getElementById('iq-photo');
+    img.src = item.thumb || '';
+    document.getElementById('iq-photo-modal').hidden = false;
+    iqCall('/' + item.id + '/image').then(function(d) { img.src = d.url; })
+        .catch(function(err) { iqHide('iq-photo-modal'); iqStatus(err.message, true); });
+}
+
+function iqOpenPlace(item) {
+    iq.target = item;
+    var where = iqLocation(item);
+    iq.place = where.lat === null ? null : {lat: where.lat, lon: where.lon};
+    document.getElementById('iq-place-modal').hidden = false;
+    document.getElementById('iq-coords').value = iq.place ? where.lat + ', ' + where.lon : '';
+    if (typeof maplibregl !== 'undefined') {
+        if (!iq.placeMap) {
+            iq.placeMap = areaMap('iq-place-map', iqAreaFc(), iq.data.bbox);
+            iq.placeDot = new maplibregl.Marker({color: '#dc2626'});
+            iq.placeMap.on('click', function(e) {
+                iq.place = {lat: +e.lngLat.lat.toFixed(6), lon: +e.lngLat.wrap().lng.toFixed(6)};
+                document.getElementById('iq-coords').value = iq.place.lat + ', ' + iq.place.lon;
+                iqShowPlace();
+            });
+        }
+        iq.placeMap.resize();
+        iq.placeMap.fitBounds(iqBounds(iq.place), {padding: 30, animate: false});
+    }
+    iqShowPlace();
+}
+
+function iqShowPlace() {
+    document.getElementById('iq-place-save').disabled = !iq.place;
+    if (!iq.placeMap) return;
+    if (iq.place) iq.placeDot.setLngLat([iq.place.lon, iq.place.lat]).addTo(iq.placeMap);
+    else iq.placeDot.remove();
+}
+
+function iqTypedCoords() {
+    var m = document.getElementById('iq-coords').value.match(/^\s*(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)\s*$/);
+    var ok = m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180;
+    iq.place = ok ? {lat: +m[1], lon: +m[2]} : null;
+    iqShowPlace();
+}
+
+function iqSavePlace() {
+    var edit = iqEdit(iq.target);
+    edit.lat = iq.place.lat;
+    edit.lon = iq.place.lon;
+    iqHide('iq-place-modal');
+    iqRender();
+}
+
+function iqOpenEmail(item, kind) {
+    iq.target = item;
+    var text = iq.data.emails[kind];
+    document.getElementById('iq-email-to').textContent = 'To ' + item.sender;
+    document.getElementById('iq-subject').value = text.subject;
+    document.getElementById('iq-body').value = text.body;
+    document.getElementById('iq-send').disabled = false;
+    iqStatus('', false, 'iq-email-status');
+    document.getElementById('iq-email-modal').hidden = false;
+}
+
+function iqGone(item) {
+    iq.data.items = iq.data.items.filter(function(i) { return i.id !== item.id; });
+    delete iq.edits[item.id];
+    delete iq.adding[item.id];
+    iqRender();
+}
+
+function iqSendEmail() {
+    var item = iq.target, btn = document.getElementById('iq-send');
+    btn.disabled = true;
+    iqStatus('Sending…', false, 'iq-email-status');
+    iqCall('/' + item.id + '/email', {subject: document.getElementById('iq-subject').value,
+                                      body: document.getElementById('iq-body').value})
+        .then(function(d) {
+            iqHide('iq-email-modal');
+            iqGone(item);
+            showToast('Emailed ' + d.sent_to);
+        })
+        .catch(function(err) {
+            btn.disabled = false;
+            iqStatus(err.message, true, 'iq-email-status');
+        });
+}
+
+function iqDelete(item, btn) {
+    btn.disabled = true;
+    iqCall('/' + item.id + '/discard', {}).then(function() {
+        iqGone(item);
+        showToast('Photo deleted from the queue');
+    }).catch(function(err) { btn.disabled = false; iqStatus(err.message, true); });
+}
+
+function iqUse(item) {
+    var edit = iq.edits[item.id] || {};
+    iq.adding[item.id] = true;
+    iqRender();
+    iqStatus('');
+    iqCall('/' + item.id + '/use', {title: edit.title, layer: edit.layer, lat: edit.lat, lon: edit.lon})
+        .then(function(d) {
+            return waitForJob(d.job_id).then(function(job) {
+                if (job.state !== 'succeeded') throw new Error(firstLine(job.error));
+                iqGone(item);
+                showToast('Photo added to ' + d.layer);
+            });
+        })
+        .catch(function(err) {
+            delete iq.adding[item.id];
+            iqLoad().then(function() { iqStatus('Not added: ' + err.message, true); });
+        });
+}
+
 // ── Federate modal (Federation v2, #224) ─────────────────
 // Lists the layer's `federate` sources and adds or removes one. The choices
 // come from the published STAC catalogs: atlases from the site catalog, and
@@ -1519,8 +1952,13 @@ function renderAtlasArea(fc) {
     link.download = p.atlas + '_area.geojson';
 
     if (typeof maplibregl === 'undefined') return;   // CDN blocked: the download still works
-    var map = new maplibregl.Map({
-        container: 'area-map',
+    areaMap('area-map', fc, b);
+}
+
+// A topo map framing the atlas's bbox, with its outline.
+function areaMap(container, fc, b, options) {
+    var map = new maplibregl.Map(Object.assign({
+        container: container,
         style: {
             version: 8,
             sources: {
@@ -1544,8 +1982,9 @@ function renderAtlasArea(fc) {
         dragRotate: false,
         pitchWithRotate: false,
         touchPitch: false
-    });
+    }, options || {}));
     map.touchZoomRotate.disableRotation();
+    return map;
 }
 
 // ── Main init ────────────────────────────────────────────
@@ -1669,8 +2108,8 @@ function initializePage(data) {
             encodeURIComponent(data.swaleName) + '/catalog/catalog.json';
     }
     var downloads = data.downloads || [];
-    if (stacHref || downloads.length > 0) {
-        var showDlBuild = data.consoleType === 'ADMINISTRATION';
+    var showDlBuild = data.consoleType === 'ADMINISTRATION';
+    if (stacHref || showDlBuild || downloads.length > 0) {
         ['sb-downloads-list', 'mobile-downloads-list'].forEach(function(listId) {
             var list = document.getElementById(listId);
             if (!list) return;
@@ -1683,6 +2122,7 @@ function initializePage(data) {
                 sli.appendChild(sa);
                 list.appendChild(sli);
             }
+            if (showDlBuild) list.appendChild(iqMenuItem());
             downloads.forEach(function(item) {
                 var li = document.createElement('li');
                 var a = document.createElement('a');
@@ -1702,6 +2142,12 @@ function initializePage(data) {
                 list.appendChild(li);
             });
         });
+        if (showDlBuild) {
+            iqRefreshCount();
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden) iqRefreshCount();
+            });
+        }
         var dlSection = document.getElementById('sb-downloads-section');
         if (dlSection) dlSection.style.display = '';
         var dlHeading = document.getElementById('mobile-downloads-heading');
@@ -2301,7 +2747,15 @@ function submitAddLayer() {
 
 // Escape closes the modal; a click outside the palette list closes the list.
 document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') { closeAddLayerModal(); closePeopleModal(); }
+    if (e.key !== 'Escape') return;
+    // The queue's own pop-ups sit on top of it, so they close first.
+    var top = ['iq-photo-modal', 'iq-email-modal', 'iq-place-modal'].find(function(id) {
+        return !document.getElementById(id).hidden;
+    });
+    if (top) { iqHide(top); return; }
+    closeAddLayerModal();
+    closePeopleModal();
+    closePhotoQueue();
 });
 document.addEventListener('click', function(e) {
     var list = document.getElementById('al-palette-list');

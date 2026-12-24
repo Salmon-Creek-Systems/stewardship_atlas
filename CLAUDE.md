@@ -46,6 +46,13 @@ A geospatial data management system for creating and maintaining fire safety atl
   - Scripts: `scripts/one_off/scvfd_split/`, a record of the move.
 - **An atlas can have only about 27 private layers until #297 is fixed.** `member_routes` packs them into one 1,024-byte KeyValueStore value and publish refuses more. Scot wants no low hard limit on layers. A refused publish leaves the live site alone but lists a stray version in the catalog (#298).
 - **Land-protection clusters are a one-off prototype in their own atlas, `land_clusters` (2026-12; moved out of scvfd 2026-12-22, `scripts/land_clusters/`, design doc §10.1).** Scot asked for a minimal prototype, not sustainable general code: lenses are Python functions with thresholds in dicts (no YAML), and analysis runs locally and loads static layers from `land_clusters/imports/` (`s3_geojson`, `bbox_filter: false` so edge parcels stay). There are four lenses (forest 7, riparian 8, burn/grazing, shared egress via road dominators). Each is its own `land_{lens}` + `land_{lens}_keystones` layer pair in the admin `land_webmap`, compared by toggling: Scot chose separate layers over the dropdown switcher, which was built and then removed. Eligibility is `include`/`exclude` lists (Scot's wording, not require/exclude_if). **`interest_FAKE.csv` is made-up owner interest** and is loaded into those admin layers; never present it as real. The guide and TA draft live in the internal repo (`documents/pursuits/landlegacy/`). Don't touch scvfd's `parcels` layer for this; it's mixed with addresses (#265).
+- **Submitted photos wait for an admin (2026-12-23, `ingest_queue.py`, `webapp_ingest.py`).** Emailed photos and webedit uploads no longer write a delta. They are queued at `{atlas}/ingest/pending/{id}/` in the private bucket, and an atlas admin reviews them in the console's **Data → Photo Queue**. On for every atlas, no opt-out (Scot).
+  - **Use** is a `use_photo` job: it copies the photo to the public photo bucket, writes the delta and refreshes the layer. Title, layer (any point layer) and location can be overridden; a photo with no location needs one set first. The feature's `ingest_id` keeps a rerun from adding it twice.
+  - **Delete** and the two emails (Retry, and "wasn't geotagged") move the item to `ingest/discarded/`, which never expires; `ingest/used/` records who added what.
+  - **Email goes out only when a person presses Send.** Automatic bounces once looped; don't bring them back. Nobody is notified of a waiting photo (Scot: the depth button's yellow/orange/red is enough for now; thresholds are `IQ_DEPTH`).
+  - **A feature's `timestamp` is the capture time** (EXIF DateTimeOriginal, camera local time), else when it was received.
+  - **Waiting photos must stay in the private bucket:** `scs-atlas-data/*/media/` is world-readable.
+  - `/ingest/web_photo` is PUBLIC in `ROUTE_ROLES` only because the atlas is in the body; its handler requires a member. HEIC support is unconfirmed (#301).
 - **An outlet's access is the most restrictive of its own and its inputs' (#228).** Scot's rule; not implemented yet. Today only `console/(admin|internal)` is gated, so a `game_kit` declared admin still loads without a login.
 - **Don't roll the `overture_roads` touch-the-atlas query (`ab53843`) out to atlases with hand-edited roads** (scvfd, kennedy, gilhamhike) until rebuild replays deltas (#200, #223). The rollout path is `config_only` + rebuild, and a rebuild drops those edits.
 - **Atlas tours don't live in this repo.** A tour (an overview walkthrough of one atlas, with preset map-view links) is a markdown file in `Salmon-Creek-Systems.github.io/_tours/`, auto-listed at salmoncreeksystems.com/tours/. Chosen over a fireatlas.org render step because it reuses Jekyll and existing styling and doesn't add to the box being retired. Tour links point at `staging/` deliberately; CURRENT may be stale, so revisit them during the cloud migration. Don't put tours in `documents/release_notes/`. The tour page frames each map link as a small live map (`assets/js/tour-maps.js` there) by adding `&embed=1`, which `webmap.js` and `3dview.py` read to hide their panels and turn on cooperative gestures; an atlas shows the full UI in the frame until its webmap and 3dview are re-materialized.
@@ -294,7 +301,7 @@ Keep commits focused — the deployed server may have uncommitted local changes.
 
 ## Email Inlet Pipeline
 
-Pipeline: `scvfd@fireatlas.org` → SES → S3 `atlas-ingress/incoming/` → Lambda `atlas-email-photo-handler` → POST `/ingest/email_photo` on webapp → delta written → layer refreshed
+Pipeline: `scvfd@fireatlas.org` → SES → S3 `atlas-ingress/incoming/` → Lambda `atlas-email-photo-handler` → POST `/ingest/email_photo` for each photo → the atlas's photo queue → an admin presses Use → delta written, layer refreshed
 
 ### Subject and Body Format
 
@@ -306,13 +313,13 @@ The whole subject is the feature title (`email_inlet.parse_subject`). The layer 
 
 ### GPS Requirement
 
-Photos must have GPS EXIF data. If missing, webapp returns 400. Bounce emails are currently **disabled** (see Pending Work). Users currently get no feedback when GPS is missing.
+A photo without GPS is queued like any other; an admin sets its location or emails the sender. Several photos in one email are queued separately (images under 30 KB beside a real photo are taken for signature logos).
 
 To verify GPS before sending: open photo in iOS Photos → swipe up → if a map thumbnail appears, GPS is present. iOS: Settings → Privacy → Location Services → Camera → While Using.
 
 ### SES Status
 
-SES sandbox mode is still active (production access requested 2026-03-17). In sandbox mode, bounces fail with AccessDenied on non-verified recipients.
+Production access is granted in us-east-1 (checked 2026-12-23), so mail can go to any address. The API's role may only `ses:SendEmail` as `fireatlas.org`.
 
 ### Operational Scripts
 
@@ -624,7 +631,7 @@ Use `scripts/reprocess_email.py <key>` to retrigger.
 
 ### Bounce Emails
 
-Currently **disabled** (`_send_bounce` calls commented out in webapp). Users get no feedback when GPS is missing. Issue #71 covers redesign and re-enablement.
+Automatic bounces are gone; an admin emails the sender from the Photo Queue instead (`ingest_queue.email_sender`).
 
 ### Westport Config Files
 

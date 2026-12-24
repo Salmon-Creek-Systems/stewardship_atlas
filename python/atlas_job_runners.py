@@ -212,7 +212,56 @@ def run_refresh_console(job, report):
     return f"Console rebuilt and published as {version}"
 
 
+def run_use_photo(job, report):
+    """Add a queued photo to a layer (ingest_queue; params from its ``claim``).
+
+    Safe to run twice: the feature carries the item's id, so a rerun after the
+    layer was written only finishes the bookkeeping. A busy atlas propagates
+    (the job retries, the item stays claimed); any other failure puts the item
+    back in the queue with the reason.
+    """
+    import os
+    import atlas_lock
+    import atlas_store
+    import dataswale_geojson
+    import deltas_geojson
+    import ingest_queue
+    p, atlas = job['params'], job['atlas']
+    layer = p['layer']
+    s3, bucket = atlas_store._s3(), atlas_store.cloud_settings({})['private_bucket']
+    item = atlas_store.get_json(bucket, ingest_queue.item_key(atlas, ingest_queue.PENDING, p['item']), s3)
+    if item is None:
+        used = atlas_store.get_json(bucket, ingest_queue.item_key(atlas, ingest_queue.USED, p['item']), s3)
+        if used:
+            return f"photo {p['item']} was already added"
+        raise ValueError(f"photo {p['item']} is not in the queue")
+    try:
+        photo_bucket = os.environ['ATLAS_DATA_BUCKET']
+        with _session(job, inputs=lambda c: asset_inputs.layer_refresh_inputs(layer)) as session:
+            config = session.config
+            url = ingest_queue.publish_photo(s3, bucket, photo_bucket, item)
+            path = dataswale_geojson.layer_as_path(config, layer)
+            features = dataswale_geojson.layer_as_featurecollection(config, layer)['features'] \
+                if path.exists() else []
+            if any((f.get('properties') or {}).get('ingest_id') == item['id'] for f in features):
+                report('Already in the layer')
+            else:
+                feature = ingest_queue.build_feature(config, item, p, url)
+                deltas_geojson.write_delta(
+                    config, layer, {'type': 'FeatureCollection', 'features': [feature]},
+                    'create', source='web_photo' if item['via'] == ingest_queue.WEB else 'email_photo')
+                dataswale_geojson.refresh_vector_layer(config, layer)
+    except atlas_lock.AtlasLocked:
+        raise
+    except Exception as exc:
+        ingest_queue.release(s3, bucket, atlas, p['item'], error=f'Not added: {exc}'[:300])
+        raise
+    ingest_queue.finish(s3, bucket, item, p, url)
+    return f"added photo to {layer}"
+
+
 RUNNERS = {
+    'use_photo': run_use_photo,
     'create_atlas': run_create_atlas,
     'add_layer': run_add_layer,
     'edit_layer': run_edit_layer,

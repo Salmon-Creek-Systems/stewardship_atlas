@@ -2,9 +2,12 @@
 Email photo inlet: parse subject lines, extract GPS EXIF from images,
 and build GeoJSON point features for ingestion into atlas layers.
 """
+from __future__ import annotations   # "dict | None" on the local Python 3.9
+
 import io
 import logging
 from datetime import datetime
+from email.utils import parseaddr
 
 import geojson
 from PIL import Image
@@ -30,6 +33,13 @@ def staged_image_key_ok(key) -> bool:
         return False
     parts = key[len(STAGED_IMAGE_PREFIX):].split("/")
     return len(parts) == 2 and all(p and p not in (".", "..") for p in parts)
+
+
+def sender_address(sender: str) -> str:
+    """The bare address in a From header ("Name <a@b.org>"), or '' if none."""
+    address = parseaddr(sender or "")[1]
+    local, _, domain = address.partition("@")
+    return address if local and "." in domain and " " not in address else ""
 
 
 def parse_subject(subject: str) -> str:
@@ -167,18 +177,39 @@ def extract_gps(image_bytes: bytes) -> dict | None:
 def exif_timestamp(gps: dict, fallback: str) -> str:
     """Capture time from EXIF, falling back to a caller-supplied timestamp.
 
-    `extract_gps` surfaces EXIF DateTime as `datetime`, in EXIF's
-    "YYYY:MM:DD HH:MM:SS" form. Prefer it: a caller's fallback is when the
+    `extract_gps` surfaces the shutter time as raw_exif's DateTimeOriginal and
+    EXIF DateTime (which editing changes) as `datetime`. Prefer them: a caller's fallback is when the
     bytes arrived — in the mailbox, in S3, in a zip — which for a batch
     back-filled long after the fact can be years off the capture date.
     """
-    raw = (gps or {}).get('datetime')
+    gps = gps or {}
+    return (_exif_iso((gps.get('raw_exif') or {}).get('DateTimeOriginal'))
+            or _exif_iso(gps.get('datetime')) or fallback)
+
+
+def _exif_iso(raw):
+    """EXIF "YYYY:MM:DD HH:MM:SS" as ISO, or None. Camera local time, no zone."""
     if raw:
         try:
             return datetime.strptime(str(raw).strip(), '%Y:%m:%d %H:%M:%S').isoformat()
         except ValueError:
-            logger.warning(f"unparseable EXIF DateTime {raw!r}, using {fallback}")
-    return fallback
+            logger.warning(f"unparseable EXIF DateTime {raw!r}")
+    return None
+
+
+def capture_time(image_bytes: bytes) -> str | None:
+    """When the photo was taken, from EXIF, or None. Needs no GPS.
+
+    DateTimeOriginal is the shutter time; DateTime changes when the photo is
+    edited, so it is only the fallback.
+    """
+    try:
+        exif = Image.open(io.BytesIO(image_bytes))._getexif() or {}
+    except Exception as exc:
+        logger.warning(f"could not read EXIF: {exc}")
+        return None
+    named = {TAGS.get(tag): value for tag, value in exif.items()}
+    return _exif_iso(named.get('DateTimeOriginal')) or _exif_iso(named.get('DateTime'))
 
 
 def build_feature(lat: float, lon: float, title: str, sender: str,

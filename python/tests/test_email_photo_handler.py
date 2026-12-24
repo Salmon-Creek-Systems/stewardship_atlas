@@ -118,5 +118,45 @@ class TestByReferenceWithToken(HandlerCase):
         self.assertEqual(self.secrets.get_secret_value.call_count, 1)
 
 
+class TestSeveralPhotos(HandlerCase):
+    env = {'IMAGE_BY_REFERENCE': '1'}
+    BIG = b'x' * 40_000
+
+    def send(self, *images, statuses=None):
+        msg = EmailMessage()
+        msg['To'], msg['From'], msg['Subject'] = 'scvfd@fireatlas.org', 'crew@example.com', 'Gate'
+        msg.set_content('hi')
+        for name, data in images:
+            msg.add_attachment(data, maintype='image', subtype='jpeg', filename=name)
+        self.s3.get_object.return_value = {'Body': MagicMock(read=lambda: msg.as_bytes())}
+        if statuses:
+            self.requests.post.side_effect = [MagicMock(status_code=c, text='') for c in statuses]
+        event = {'Records': [{'s3': {'bucket': {'name': 'atlas-ingress'},
+                                     'object': {'key': 'incoming/abc123'}}}]}
+        self.handler.handler(event, None)
+        return [c.kwargs['json'] for c in self.requests.post.call_args_list]
+
+    def deleted(self):
+        return [c.kwargs['Key'] for c in self.s3.delete_object.call_args_list]
+
+    def test_each_photo_is_sent_with_its_own_stable_id(self):
+        sent = self.send(('image0.jpeg', self.BIG), ('image0.jpeg', self.BIG))
+        self.assertEqual([p['submission_id'] for p in sent],
+                         ['incoming/abc123#1', 'incoming/abc123#2'])
+        self.assertIn('incoming/abc123', self.deleted())
+
+    def test_a_signature_logo_beside_a_photo_is_ignored(self):
+        sent = self.send(('logo.png', b'tiny'), ('IMG_1.jpg', self.BIG))
+        self.assertEqual([p['filename'] for p in sent], ['IMG_1.jpg'])
+
+    def test_a_lone_small_image_is_still_a_photo(self):
+        self.assertEqual(len(self.send(('small.jpg', b'tiny'))), 1)
+
+    def test_the_email_is_kept_if_any_photo_is_refused(self):
+        sent = self.send(('a.jpg', self.BIG), ('b.jpg', self.BIG), statuses=[500, 200])
+        self.assertEqual(len(sent), 2)      # the second is still tried
+        self.assertNotIn('incoming/abc123', self.deleted())
+
+
 if __name__ == '__main__':
     unittest.main()

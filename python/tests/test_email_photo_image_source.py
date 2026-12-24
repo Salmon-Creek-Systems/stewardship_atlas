@@ -1,6 +1,6 @@
 """Where /ingest/email_photo gets the image: inline base64, or a key the email
 Lambda staged in the ingress bucket (email_inlet.staged_image_key_ok,
-webapp._email_photo_bytes)."""
+webapp_ingest.email_photo_bytes)."""
 import base64
 import os
 import sys
@@ -30,9 +30,9 @@ class TestStagedImageKeyOk(unittest.TestCase):
 class TestEmailPhotoBytes(unittest.TestCase):
 
     def setUp(self):
-        import webapp
+        import webapp_ingest
         from fastapi import HTTPException
-        self.load = webapp._email_photo_bytes
+        self.load = webapp_ingest.email_photo_bytes
         self.HTTPException = HTTPException
         self.s3 = MagicMock()
         self.s3.get_object.return_value = {'Body': MagicMock(read=lambda: b'staged')}

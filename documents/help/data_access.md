@@ -34,6 +34,7 @@ a day.
 | Draw, edit and move features; spreadsheet export and import | | ✓ | ✓ |
 | Add, change or delete layers; change styling and settings | | | ✓ |
 | Refresh, build maps, publish a version | | | ✓ |
+| [Approve submitted photos](photo_queue.md) | | | ✓ |
 | Add and remove people | | | ✓ |
 
 Members can edit data, but their edits go into the working copy. Nobody sees

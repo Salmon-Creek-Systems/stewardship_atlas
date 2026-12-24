@@ -6,46 +6,28 @@ from unittest.mock import patch, MagicMock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from email_inlet import parse_subject, extract_gps, build_feature, exif_timestamp
+from email_inlet import (parse_subject, extract_gps, build_feature, exif_timestamp,
+                         sender_address)
 
 
 class TestParseSubject(unittest.TestCase):
+    """The whole subject is the title; the layer comes from the body."""
 
-    def test_layer_and_title(self):
-        layer, title = parse_subject("poi: Locked gate on Miller Road")
-        self.assertEqual(layer, "poi")
-        self.assertEqual(title, "Locked gate on Miller Road")
+    def test_the_whole_subject_is_the_title(self):
+        self.assertEqual(parse_subject("Locked gate on Miller Road"), "Locked gate on Miller Road")
+        self.assertEqual(parse_subject("  Note: see also: Hwy 1 "), "Note: see also: Hwy 1")
 
-    def test_no_colon_defaults_to_poi(self):
-        # No colon — whole subject is title, layer defaults to poi
-        layer, title = parse_subject("Locked gate on Miller Road")
-        self.assertEqual(layer, "poi")
-        self.assertEqual(title, "Locked gate on Miller Road")
+    def test_an_empty_subject_gets_a_title(self):
+        self.assertEqual(parse_subject("  "), "Photo submission")
 
-    def test_no_colon_uses_default_layer(self):
-        layer, title = parse_subject("Locked gate on Miller Road", default_layer="private_notes")
-        self.assertEqual(layer, "private_notes")
-        self.assertEqual(title, "Locked gate on Miller Road")
 
-    def test_empty_title_after_colon(self):
-        layer, title = parse_subject("poi:")
-        self.assertEqual(layer, "poi")
-        self.assertEqual(title, "Photo submission")
+class TestSenderAddress(unittest.TestCase):
 
-    def test_layer_lowercased(self):
-        layer, title = parse_subject("POI: Something")
-        self.assertEqual(layer, "poi")
-
-    def test_extra_whitespace(self):
-        layer, title = parse_subject("  hydrants  :  New hydrant  ")
-        self.assertEqual(layer, "hydrants")
-        self.assertEqual(title, "New hydrant")
-
-    def test_colon_in_title(self):
-        # Only split on first colon
-        layer, title = parse_subject("poi: Title with: extra colon")
-        self.assertEqual(layer, "poi")
-        self.assertEqual(title, "Title with: extra colon")
+    def test_from_headers(self):
+        self.assertEqual(sender_address("Pat Lee <pat@example.org>"), "pat@example.org")
+        self.assertEqual(sender_address("pat@example.org"), "pat@example.org")
+        for bad in ("unknown", "", None, "pat@localhost"):
+            self.assertEqual(sender_address(bad), "")
 
 
 class TestExtractGps(unittest.TestCase):

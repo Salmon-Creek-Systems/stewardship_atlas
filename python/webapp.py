@@ -15,7 +15,6 @@ import requests
 import re
 from urllib.parse import urlparse, parse_qs
 from pathlib import Path
-import base64
 import boto3
 
 import sys
@@ -47,7 +46,7 @@ import delta_provenance
 import geojson_import
 import utils
 import vector_inlets
-import email_inlet
+import ingest_queue
 import atlas_logs
 import superadmin
 from biochar_routes import biochar_router
@@ -55,6 +54,7 @@ import webapp_auth
 import webapp_people
 import webapp_onboarding
 import webapp_config
+import webapp_ingest
 from fastapi import Depends
 
 # Every route passes webapp_auth.enforce first: a required role per route
@@ -146,6 +146,7 @@ app.include_router(webapp_auth.router)
 app.include_router(webapp_people.router)
 app.include_router(webapp_onboarding.router)
 app.include_router(webapp_config.router)
+app.include_router(webapp_ingest.router)
 
 
 class JSONPayload(BaseModel):
@@ -1642,56 +1643,6 @@ async def reset_staging(swalename: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-class EmailPhotoPayload(BaseModel):
-    subject: str
-    sender: str
-    atlas_name: str
-    image_data: str | None = None   # base64-encoded image bytes (the box's form)
-    image_key: str | None = None    # or a key staged in the ingress bucket
-    filename: str
-    received_at: str
-    body_text: str | None = None
-
-
-class WebPhotoPayload(BaseModel):
-    atlas_name: str
-    layer_name: str
-    image_data: str       # base64-encoded image bytes
-    filename: str
-    fallback_lat: float | None = None
-    fallback_lon: float | None = None
-
-
-def _send_bounce(from_addr: str, to_addrs, subject: str, body: str):
-    """Send a bounce/notification email via SES. Silently logs on failure.
-
-    to_addrs may be a single address string or a list of address strings.
-    Handles "Name <email>" format automatically.
-    """
-    def extract(addr):
-        addr = addr.strip()
-        return addr.split("<")[1].rstrip(">") if "<" in addr else addr
-
-    if isinstance(to_addrs, str):
-        to_addrs = [to_addrs]
-    recipients = [extract(a) for a in to_addrs if a]
-
-    try:
-        import boto3 as _boto3
-        ses = _boto3.client("ses", region_name="us-east-1")
-        ses.send_email(
-            Source=from_addr,
-            Destination={"ToAddresses": recipients},
-            Message={
-                "Subject": {"Data": subject},
-                "Body": {"Text": {"Data": body}},
-            },
-        )
-        logging.info(f"Bounce sent to {recipients}")
-    except Exception as e:
-        logging.warning(f"Could not send bounce email: {e}")
-
-
 @app.get("/log/{swalename}")
 async def get_log(swalename: str, n: int = 3):
     """Return recent pipeline log entries as use_cases for the technical console."""
@@ -1699,210 +1650,30 @@ async def get_log(swalename: str, n: int = 3):
     return {"useCases": atlas_logs.format_as_use_cases(invocations)}
 
 
-def _email_photo_bytes(payload, s3):
-    """The image, from the staged key or the inline base64."""
-    if payload.image_key is not None:
-        if not email_inlet.staged_image_key_ok(payload.image_key):
-            raise HTTPException(status_code=400, detail="image_key is not a staged image")
-        bucket = os.environ.get("ATLAS_INGRESS_BUCKET", email_inlet.DEFAULT_INGRESS_BUCKET)
-        return s3.get_object(Bucket=bucket, Key=payload.image_key)["Body"].read()
-    if payload.image_data is not None:
-        return base64.b64decode(payload.image_data)
-    raise HTTPException(status_code=400, detail="Send image_data or image_key")
+# The rest of the photo queue's routes are in webapp_ingest; this one is here
+# because it queues a job.
+class UsePhotoRequest(BaseModel):
+    title: str | None = None       # anything left out is what the queue proposed
+    layer: str | None = None
+    lat: float | None = None
+    lon: float | None = None
 
 
-@app.post("/ingest/email_photo")
-async def ingest_email_photo(payload: EmailPhotoPayload):
+@app.post("/ingest/queue/{swalename}/{item}/use")
+async def use_queued_photo(swalename: str, item: str, payload: UsePhotoRequest, request: Request):
+    """Add a waiting photo to a layer: a use_photo job (ingest_queue)."""
+    with _config_session(swalename, "use queued photo (config)") as session:
+        config = session.config
+    s3, bucket = webapp_ingest.clients()
     try:
-        # Config without a lease: everything up to the delta write is parsing
-        # and an S3 photo upload, and the atlas need not be held for that. The
-        # write below takes the lease just for itself.
-        with _config_session(payload.atlas_name, "ingest email_photo (config)") as session:
-            ac = session.config
-
-        # No sender restriction — anyone can submit photos via email.
-        # See issue #61 for splitting photo-submission auth from admin_emails.
-        admin_emails = ac.get("admin_emails", [])
-
-        # Parse subject — now just the title; layer comes from body or config default
-        default_layer = ac.get("email_photo_default_layer", "processing_sites")
-        title = email_inlet.parse_subject(payload.subject)
-
-        layer_names = [l["name"] for l in ac["dataswale"]["layers"]]
-
-        # Pre-scan body: if the first non-empty line names a layer, use that
-        # layer's editable_columns; otherwise fall back to the default layer's.
-        layer_set_lower = {n.lower() for n in layer_names}
-        body_lines = [l.strip() for l in payload.body_text.splitlines() if l.strip()]
-        prescan_layer = body_lines[0].lower() if body_lines and body_lines[0].lower() in layer_set_lower else None
-        editable_columns_source = prescan_layer or default_layer
-        editable_layer_cfg = next(
-            (l for l in ac["dataswale"]["layers"] if l["name"] == editable_columns_source), {}
-        )
-        editable_columns = editable_layer_cfg.get("editable_columns", [])
-        body = email_inlet.parse_body(payload.body_text, layer_names, editable_columns)
-
-        # Layer resolution: body > config default
-        layer_name = body["layer"] or default_layer
-        if layer_name not in layer_names:
-            logging.warning(
-                f"Unknown layer '{layer_name}' for atlas '{payload.atlas_name}'; "
-                f"falling back to '{default_layer}'"
-            )
-            layer_name = default_layer
-        if layer_name not in layer_names:
-            raise HTTPException(status_code=400, detail=f"Unknown layer: {layer_name}")
-
-        # Decode image and extract GPS
-        import boto3
-        s3 = boto3.client("s3")
-        image_bytes = _email_photo_bytes(payload, s3)
-        gps = email_inlet.extract_gps(image_bytes)
-        if gps is None:
-            atlas_addr = f"{payload.atlas_name}@fireatlas.org"
-            # _send_bounce disabled — was causing cascade spam during no-GPS quarantine loop
-            # _send_bounce(
-            #     from_addr=atlas_addr,
-            #     to_addrs=[payload.sender] + admin_emails,
-            #     subject=f"Re: {payload.subject or '(no subject)'}",
-            #     body=(
-            #         f"Hi,\n\n"
-            #         f"Your photo was received but could not be added to the atlas because "
-            #         f"it doesn't contain GPS location data.\n\n"
-            #         f"To fix this, please enable location access for the Camera app:\n"
-            #         f"  iOS: Settings → Privacy & Security → Location Services → Camera → While Using\n\n"
-            #         f"Once enabled, retake the photo and resend it to {atlas_addr}.\n\n"
-            #         f"— {payload.atlas_name} Atlas"
-            #     ),
-            # )
-            raise HTTPException(status_code=400, detail="No GPS data found in image EXIF")
-
-        # Upload image to S3
-        bucket = os.environ.get("ATLAS_DATA_BUCKET")
-        if not bucket:
-            raise HTTPException(status_code=500, detail="ATLAS_DATA_BUCKET env var not set")
-        timestamp_str = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
-        s3_key = f"{payload.atlas_name}/media/email_photos/{timestamp_str}_{payload.filename}"
-        import mimetypes
-        content_type = mimetypes.guess_type(payload.filename)[0] or "application/octet-stream"
-        s3.put_object(Bucket=bucket, Key=s3_key, Body=image_bytes,
-                      ContentType=content_type, ContentDisposition="inline")
-        image_url = f"https://{bucket}.s3.amazonaws.com/{s3_key}"
-        logging.info(f"S3 upload: {s3_key} content_type={content_type} content_disposition=inline")
-
-        extra_props = {k: v for k, v in gps.items() if k not in ("lat", "lon")}
-
-        body_props = dict(body["props"])
-        if body["raw"]:
-            body_props["email_body"] = body["raw"]
-
-        # Build feature and write delta
-        feature = email_inlet.build_feature(
-            lat=gps["lat"],
-            lon=gps["lon"],
-            title=title,
-            sender=payload.sender,
-            timestamp=payload.received_at,
-            image_url=image_url,
-            body_props=body_props,
-            extra_props=extra_props,
-        )
-        fc = {"type": "FeatureCollection", "features": [feature]}
-        with write_session(payload.atlas_name, f"ingest email_photo {layer_name}",
-                           inputs=lambda c: asset_inputs.layer_refresh_inputs(layer_name)) as session:
-            deltas_geojson.write_delta(session.config, layer_name, fc, "create",
-                                       source="email_photo")
-            # Refresh layer
-            dataswale_geojson.refresh_vector_layer(session.config, layer_name)
-
-        return {
-            "status": "ok",
-            "layer": layer_name,
-            "lat": gps["lat"],
-            "lon": gps["lon"],
-            "image_url": image_url,
-            "content_type": content_type,
-        }
-
-    except (HTTPException, *SESSION_ERRORS):
-        raise
-    except Exception as e:
-        logging.error(f"Error in ingest_email_photo: {e}")
-        traceback_str = "".join(traceback.format_tb(e.__traceback__))
-        logging.error(traceback_str)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.post("/ingest/web_photo")
-async def ingest_web_photo(payload: WebPhotoPayload):
+        params = ingest_queue.claim(s3, bucket, config, item, webapp_ingest.actor(request),
+                                    title=payload.title, layer=payload.layer,
+                                    lat=payload.lat, lon=payload.lon)
+    except ingest_queue.QueueError as exc:
+        return webapp_ingest.refusal(exc)
     try:
-        # Config without a lease; the write below takes it just for itself.
-        with _config_session(payload.atlas_name, "ingest web_photo (config)") as session:
-            ac = session.config
-
-        # Validate layer exists
-        layer_names = [l["name"] for l in ac["dataswale"]["layers"]]
-        if payload.layer_name not in layer_names:
-            raise HTTPException(status_code=400, detail=f"Unknown layer: {payload.layer_name}")
-
-        # Decode image and extract GPS
-        image_bytes = base64.b64decode(payload.image_data)
-        gps = email_inlet.extract_gps(image_bytes)
-
-        if gps is None:
-            if payload.fallback_lat is None or payload.fallback_lon is None:
-                raise HTTPException(status_code=400, detail="No GPS data found in image and no fallback location provided")
-            lat = payload.fallback_lat
-            lon = payload.fallback_lon
-            extra_props = {}
-        else:
-            lat = gps["lat"]
-            lon = gps["lon"]
-            extra_props = {k: v for k, v in gps.items() if k not in ("lat", "lon")}
-
-        # Upload image to S3
-        import boto3
-        s3 = boto3.client("s3")
-        bucket = os.environ.get("ATLAS_DATA_BUCKET")
-        if not bucket:
-            raise HTTPException(status_code=500, detail="ATLAS_DATA_BUCKET env var not set")
-        timestamp_str = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
-        s3_key = f"{payload.atlas_name}/media/email_photos/web_{timestamp_str}_{payload.filename}"
-        import mimetypes
-        content_type = mimetypes.guess_type(payload.filename)[0] or "application/octet-stream"
-        s3.put_object(Bucket=bucket, Key=s3_key, Body=image_bytes,
-                      ContentType=content_type, ContentDisposition="inline")
-        image_url = f"https://{bucket}.s3.amazonaws.com/{s3_key}"
-
-        title = Path(payload.filename).stem
-        feature = email_inlet.build_feature(
-            lat=lat,
-            lon=lon,
-            title=title,
-            sender="web_upload",
-            timestamp=datetime.utcnow().isoformat(),
-            image_url=image_url,
-            extra_props=extra_props,
-        )
-        fc = {"type": "FeatureCollection", "features": [feature]}
-        with write_session(payload.atlas_name, f"ingest web_photo {payload.layer_name}",
-                           inputs=lambda c: asset_inputs.layer_refresh_inputs(payload.layer_name)) as session:
-            deltas_geojson.write_delta(session.config, payload.layer_name, fc, "create",
-                                       source="web_photo")
-            dataswale_geojson.refresh_vector_layer(session.config, payload.layer_name)
-
-        return {
-            "status": "ok",
-            "layer": payload.layer_name,
-            "lat": lat,
-            "lon": lon,
-            "image_url": image_url,
-        }
-
-    except (HTTPException, *SESSION_ERRORS):
+        job = submit_job(config, 'use_photo', **params)
+    except Exception:
+        ingest_queue.release(s3, bucket, swalename, item, error="Not added: the job could not be queued.")
         raise
-    except Exception as e:
-        logging.error(f"Error in ingest_web_photo: {e}")
-        traceback_str = "".join(traceback.format_tb(e.__traceback__))
-        logging.error(traceback_str)
-        raise HTTPException(status_code=500, detail=str(e))
+    return _started(job, item=item, layer=params['layer'])

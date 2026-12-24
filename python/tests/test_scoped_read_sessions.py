@@ -42,9 +42,10 @@ class TestScopedReadSessions(unittest.TestCase):
                          "use _config_session() or asset_inputs.wanted(...)")
 
     def test_photo_ingest_reads_only_the_config(self):
-        src = WEBAPP.read_text()
-        for purpose in ('ingest email_photo (config)', 'ingest web_photo (config)'):
-            self.assertIn(f'_config_session(payload.atlas_name, "{purpose}")', src)
+        """webapp_ingest opens every session through atlas_config, which is scoped."""
+        src = (WEBAPP.parent / 'webapp_ingest.py').read_text()
+        self.assertEqual(src.count('open_session('), 1)
+        self.assertIn('wanted=asset_inputs.wanted(asset_inputs.ALWAYS)', src)
 
     def test_the_check_sees_an_unscoped_call(self):
         tree = ast.parse("def h():\n    with read_session('a', 'p') as s: pass\n")

@@ -2,15 +2,14 @@
 <!-- audience: user -->
 <!-- section: managing -->
 
-You can add a geotagged photo to the atlas by emailing it from your smartphone. The photo's GPS location is automatically extracted and a new point feature is created in the layer you specify.
+You can add a geotagged photo to the atlas by emailing it from your smartphone. The photo's GPS location is automatically extracted, and once an atlas admin approves the photo it becomes a new point feature in the layer you specify.
 
 [Video Demo](https://www.youtube.com/watch?v=dy-H-tFVqGc)
 
 ## Requirements
 
 - An iPhone or Android phone with location services enabled for the camera app (see below)
-- Your email address may need to be on the atlas's list of approved senders —
-  ask your atlas administrator
+- Anyone can send a photo. An atlas admin reviews each one before it is added
 
 ## How to Submit
 
@@ -18,24 +17,25 @@ You can add a geotagged photo to the atlas by emailing it from your smartphone. 
 
 2. **Send the photo as an email attachment** to your atlas's address, which is
    its ID followed by `@fireatlas.org` — for example `scvfd@fireatlas.org`.
-   Attach one photo per email.
+   You can attach several photos to one email. Each is reviewed separately, and
+   they share the email's subject and message.
 
-3. **Write a subject line** describing what you're documenting:
-   - Just a description (goes to the atlas's default photo layer):
-     ```
-     Locked gate on Miller Road
-     ```
-   - Or specify a layer with a colon:
-     ```
-     hydrants: New hydrant at staging area
-     private_notes: Check drainage here next season
-     ```
-   The layer name must match an existing layer in your atlas. If you leave out the colon and layer name, the feature goes to the default photo layer.
+3. **Write a subject line** describing what you're documenting. It becomes the
+   feature's title:
+   ```
+   Locked gate on Miller Road
+   ```
 
-4. **Send the email.** The feature will appear in the atlas within a minute or two.
+4. **Pick a layer, if you want to**, by putting its name in the message, on the
+   first line or as `layer:`
+   ```
+   layer: hydrants
+   ```
+   Without one, the photo goes to the atlas's default photo layer.
 
-Automatic replies for failed submissions are turned off for now, so if nothing
-appears after a few minutes, check the troubleshooting list below.
+5. **Send the email.** The photo waits in the atlas's
+   [Photo Queue](photo_queue.md) until an admin approves it. There is no
+   automatic reply, but an admin may email you if there's a problem with the photo.
 
 ## Making Sure Location Services Are On
 
@@ -49,7 +49,7 @@ The most common reason a submission fails is that the Camera app doesn't have pe
 **How to verify before sending:**
 - Open the photo in the **Photos app** and swipe up (or tap ⓘ)
 - If a small map appears showing where the photo was taken, GPS is present ✓
-- If no map appears, the photo has no location data and the submission will fail
+- If no map appears, the photo has no location data, and an admin will have to place it by hand or ask you for another
 
 **Android:**
 - Go to **Settings → Apps → Camera → Permissions → Location** → set to "Allow while using"
@@ -63,18 +63,18 @@ A new point feature is placed at the GPS coordinates from the photo, with:
 - **name** — the title from your subject line
 - **source** — "email"
 - **sender** — your email address
-- **timestamp** — when the email was received
+- **timestamp** — when the photo was taken, or when the email was received if the photo doesn't say
 - **URL** — a link to the stored photo (click the feature on the map to view it)
 
 ## Troubleshooting
 
 **Nothing appeared**
-- Check that your email address is on the atlas's approved senders list
+- The photo may still be waiting for an admin to approve it
 - Make sure the photo was sent as an attachment (not pasted inline)
-- Check the layer name spelling in your subject line (case doesn't matter)
+- Check the layer name spelling in your message (case doesn't matter)
 
 **The photo has no location**
-- The photo doesn't have location data — submissions without it are rejected. Follow the location services steps above, retake the photo, and resend.
+- The photo doesn't have location data — an admin may place it by hand, or ask you for another. Follow the location services steps above, retake the photo, and resend.
 - Note: some apps (WhatsApp, Slack) strip GPS when sharing — attach the photo directly from your Camera Roll or Photos app instead.
 
 **The feature appeared but in the wrong place**

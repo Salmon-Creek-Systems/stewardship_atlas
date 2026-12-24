@@ -49,8 +49,9 @@ Other ways in:
 - **Spreadsheets** — export a layer to Google Sheets, edit many attributes at
   once, and import it back. See
   [Export, Edit, and Import Spreadsheets](help/spreadsheet_workflow.md).
-- **Photos by email** — field crews can email geotagged photos straight into a
-  layer. See [Add a Location by Emailing a Photo](help/email_photo_submission.md).
+- **Photos by email** — field crews can email in geotagged photos. See
+  [Add a Location by Emailing a Photo](help/email_photo_submission.md). They wait
+  for your approval; see [Review Submitted Photos](help/photo_queue.md).
 - **Files** — load features from a GeoJSON file. See
   [Add Features from a File](help/upload_vector.md).
 

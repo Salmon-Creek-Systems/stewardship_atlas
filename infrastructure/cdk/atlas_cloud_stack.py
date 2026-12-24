@@ -464,6 +464,11 @@ class AtlasCloudStack(Stack):
             actions=["s3:GetObject"],
             resources=[f"arn:aws:s3:::{INGRESS_BUCKET}/images/*"],
         ))
+        # An admin emailing a photo's sender from the review queue (ingest_queue).
+        api_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["ses:SendEmail"],
+            resources=[f"arn:aws:ses:us-east-1:{self.account}:identity/fireatlas.org"],
+        ))
 
         # An open function URL (auth NONE), not OAC. OAC to a function URL
         # needs every POST/PUT client to send x-amz-content-sha256 (the body's
@@ -720,6 +725,12 @@ class AtlasCloudStack(Stack):
             public_outlets.grant_delete(jobs_fn)
             for secret in app_secrets:
                 secret.grant_read(jobs_fn)
+            # A use_photo job copies the reviewed photo to its public home.
+            jobs_fn.add_environment("ATLAS_DATA_BUCKET", PHOTO_BUCKET)
+            jobs_fn.add_to_role_policy(iam.PolicyStatement(
+                actions=["s3:PutObject"],
+                resources=[f"arn:aws:s3:::{PHOTO_BUCKET}/*/media/*"],
+            ))
             jobs_fn.add_to_role_policy(iam.PolicyStatement(
                 actions=["cloudfront:CreateInvalidation"],
                 resources=[f"arn:aws:cloudfront::{self.account}:distribution/"

@@ -83,7 +83,7 @@ flowchart LR
 | Jobs Lambda | Same image, consumes the light-jobs queue: publish, most materializes and refreshes, layer add/edit/delete. | `python/jobs_handler.py`, `python/atlas_job_consumer.py` |
 | Render worker | ECS Fargate service, 4 vCPU / 16 GB, desired count 0 when idle. QGIS, Chromium, GDAL, big inlets, `/create`. | `infrastructure/cdk/render_worker.py`, `infrastructure/worker/Dockerfile`, `scripts/atlas_worker.py` |
 | Usage report | Hourly Fargate task from the worker image: CloudFront logs → cleaned logs → GoAccess report at `/api/usage/`. | `scripts/usage_report.py` |
-| Email Lambda | SES mail → find the photo → POST it to the API. | `infrastructure/lambda/email_photo_handler.py`, `email_photo_stack.py` |
+| Email Lambda | SES mail → find the photos → POST each to the API, which queues it at `{atlas}/ingest/pending/` for an admin to review. | `infrastructure/lambda/email_photo_handler.py`, `email_photo_stack.py` |
 | CI | Push to `main` (or a dispatch) builds the images, smoke-tests the worker image, and runs `cdk deploy`. Auth is OIDC; GitHub holds no AWS keys. | `.github/workflows/deploy-cloud.yml`, `github_oidc_stack.py` |
 | Secrets Manager | Origin token, service token, Google service account (gspread/Slides), Google IdP secret. The Anthropic key is still missing (#249). | `python/lambda_env.py` |
 
